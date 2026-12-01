@@ -83,6 +83,12 @@ const STR = {
         continueAnyway: 'Continue anyway',
         lostTable: 'Table {n} is now in use on another device, so it was closed here.',
         sentBlocked: 'This is already sent to the kitchen. To reduce it, cancel or update the token below.',
+        cookNext: 'Cook next',
+        servedPill: 'Served',
+        servedEmpty: 'Nothing has been served yet on open bills.',
+        cookEmpty: 'Nothing is waiting in the kitchens.',
+        minAgo: '{n} min ago',
+        justNow: 'just now',
     },
     mr: {
         tabServe: 'सर्व्ह',
@@ -167,6 +173,12 @@ const STR = {
         continueAnyway: 'तरीही पुढे जा',
         lostTable: 'टेबल {n} आता दुसऱ्या डिव्हाइसवर वापरात आहे, म्हणून येथे बंद केले.',
         sentBlocked: 'हे आधीच किचनला पाठवले आहे. कमी करण्यासाठी खालील टोकन रद्द करा किंवा अपडेट करा.',
+        cookNext: 'पुढे काय बनवायचे',
+        servedPill: 'सर्व्ह झाले',
+        servedEmpty: 'उघड्या बिलांवर अजून काहीही सर्व्ह झालेले नाही.',
+        cookEmpty: 'किचनमध्ये काहीही थांबलेले नाही.',
+        minAgo: '{n} मिनिटांपूर्वी',
+        justNow: 'आत्ताच',
     },
 };
 

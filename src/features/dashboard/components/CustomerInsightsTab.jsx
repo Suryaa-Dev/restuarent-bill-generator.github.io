@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
 import { billTotal, billQty, inr, num, COLORS } from '../utils/analytics';
 import { WEEKDAYS_MON_FIRST, formatDateKey, formatISTTime } from '../../../shared/utils/time';
+import { useDt } from '../../../i18n/dashExtra';
 import { ChartCard, InsightCard, LoadingBlock } from './shared';
 
 const SLOTS = [
@@ -21,6 +22,7 @@ const median = (arr) => {
 const pct = (a, b) => (b ? (a / b) * 100 : 0);
 
 export default function CustomerInsightsTab({ bills, loading }) {
+  const L = useDt();
   const d = useMemo(() => {
     const n = bills.length;
     if (!n) return null;
@@ -114,7 +116,7 @@ export default function CustomerInsightsTab({ bills, loading }) {
     };
   }, [bills]);
 
-  if (loading) return <LoadingBlock label="Loading customer insights..." />;
+  if (loading) return <LoadingBlock label={L('Loading customer insights...')} />;
   if (!d) return null;
 
   const bestWeekday = [...d.weekdays].filter(w => w.bills).sort((a, b) => b.avg - a.avg)[0];
@@ -127,31 +129,31 @@ export default function CustomerInsightsTab({ bills, loading }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <InsightCard icon="🧾" title="Average bill" color="bg-green-500" value={inr(d.avg)} subtitle={`Typical (median) bill ${inr(d.median)}`} />
-        <InsightCard icon="🛒" title="Items per bill" color="bg-blue-500" value={d.avgItems.toFixed(1)} subtitle={`Largest order: ${d.maxQty} items`} />
-        <InsightCard icon="🏆" title="Biggest bill" color="bg-orange-500" value={inr(d.biggestBill)} subtitle={`${(d.biggestBill / d.avg).toFixed(1)}x the average`} />
-        <InsightCard icon="📦" title="Parcel share" color="bg-purple-500" value={`${d.parcelShare.toFixed(0)}%`} subtitle="of bills were parcel" />
+        <InsightCard icon="🧾" title={L('Average bill')} color="bg-green-500" value={inr(d.avg)} subtitle={L('Typical (median) bill {x}', { x: inr(d.median) })} />
+        <InsightCard icon="🛒" title={L('Items per bill')} color="bg-blue-500" value={d.avgItems.toFixed(1)} subtitle={L('Largest order: {n} items', { n: d.maxQty })} />
+        <InsightCard icon="🏆" title={L('Biggest bill')} color="bg-orange-500" value={inr(d.biggestBill)} subtitle={L('{n}x the average', { n: (d.biggestBill / d.avg).toFixed(1) })} />
+        <InsightCard icon="📦" title={L('Parcel share')} color="bg-purple-500" value={`${d.parcelShare.toFixed(0)}%`} subtitle={L('of bills were parcel')} />
       </div>
 
       {/* Order size */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {segCards.map(s => (
           <div key={s.key} className={`rounded-xl border p-5 ${s.tone}`}>
-            <p className="text-sm font-semibold">{s.title} <span className="font-normal opacity-70">({s.desc})</span></p>
+            <p className="text-sm font-semibold">{L(s.title)} <span className="font-normal opacity-70">({L(s.desc)})</span></p>
             <p className="text-3xl font-bold text-gray-900 mt-1">{d.segments[s.key].share.toFixed(0)}%</p>
-            <p className="text-sm text-gray-600">{num(d.segments[s.key].count)} bills · avg {inr(d.segments[s.key].avg)}</p>
+            <p className="text-sm text-gray-600">{L('{n} bills', { n: num(d.segments[s.key].count) })} · {L('avg {x}', { x: inr(d.segments[s.key].avg) })}</p>
           </div>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartCard title="How many items per bill" subtitle="% of bills">
+        <ChartCard title={L('How many items per bill')} subtitle={L('% of bills')}>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={d.sizeBuckets}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="label" />
               <YAxis unit="%" width={44} />
-              <Tooltip formatter={(v, n, p) => [`${v.toFixed(1)}% (${p.payload.count} bills)`, 'Bills']} labelFormatter={(l) => `${l} item${l === '1' ? '' : 's'}`} />
+              <Tooltip formatter={(v, n, p) => [`${v.toFixed(1)}% (${L('{n} bills', { n: p.payload.count })})`, L('Bills')]} labelFormatter={(l) => L('{n} items', { n: l })} />
               <Bar dataKey="share" fill="#60a5fa" radius={[4, 4, 0, 0]}>
                 <LabelList dataKey="share" position="top" formatter={(v) => (v >= 1 ? `${v.toFixed(0)}%` : '')} style={{ fontSize: 11, fill: '#6b7280' }} />
               </Bar>
@@ -159,13 +161,13 @@ export default function CustomerInsightsTab({ bills, loading }) {
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="How much a bill is worth" subtitle={`Bill value in Rs., groups of ${inr(d.step)}`}>
+        <ChartCard title={L('How much a bill is worth')} subtitle={L('Bill value in Rs., groups of {x}', { x: inr(d.step) })}>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={d.valueBuckets}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
               <YAxis unit="%" width={44} />
-              <Tooltip formatter={(v, n, p) => [`${v.toFixed(1)}% (${p.payload.count} bills)`, 'Bills']} />
+              <Tooltip formatter={(v, n, p) => [`${v.toFixed(1)}% (${L('{n} bills', { n: p.payload.count })})`, L('Bills')]} />
               <Bar dataKey="share" fill="#4ade80" radius={[4, 4, 0, 0]}>
                 <LabelList dataKey="share" position="top" formatter={(v) => (v >= 1 ? `${v.toFixed(0)}%` : '')} style={{ fontSize: 11, fill: '#6b7280' }} />
               </Bar>
@@ -175,7 +177,7 @@ export default function CustomerInsightsTab({ bills, loading }) {
       </div>
 
       {/* Category reach */}
-      <ChartCard title="What customers reach for" subtitle="% of bills that include at least one item from the category">
+      <ChartCard title={L('What customers reach for')} subtitle={L('% of bills that include at least one item from the category')}>
         <div className="space-y-3">
           {d.categories.map((c, i) => (
             <div key={c.name}>
@@ -192,11 +194,11 @@ export default function CustomerInsightsTab({ bills, loading }) {
       </ChartCard>
 
       {/* Time of day */}
-      <ChartCard title="What sells at different times of day" subtitle="Share of revenue by category in each part of the day (IST)">
+      <ChartCard title={L('What sells at different times of day')} subtitle={L('Share of revenue by category in each part of the day (IST)')}>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={d.slotRows.map(r => r.chart)}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="label" />
+            <XAxis dataKey="label" tickFormatter={(v) => L(v)} />
             <YAxis unit="%" domain={[0, 100]} width={44} />
             <Tooltip formatter={(v) => `${v}%`} />
             <Legend />
@@ -207,16 +209,16 @@ export default function CustomerInsightsTab({ bills, loading }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-gray-500 border-b">
-                <th className="text-left py-2 font-medium">Part of day</th>
-                <th className="text-right py-2 font-medium">Bills</th>
-                <th className="text-right py-2 font-medium">Sales</th>
-                <th className="text-right py-2 font-medium">Avg bill</th>
+                <th className="text-left py-2 font-medium">{L('Part of day')}</th>
+                <th className="text-right py-2 font-medium">{L('Bills')}</th>
+                <th className="text-right py-2 font-medium">{L('Sales')}</th>
+                <th className="text-right py-2 font-medium">{L('Avg bill')}</th>
               </tr>
             </thead>
             <tbody>
               {d.slotRows.map(r => (
                 <tr key={r.id} className="border-b border-gray-100">
-                  <td className="py-2 font-medium text-gray-800">{r.label} <span className="text-gray-400 font-normal">{r.hint}</span></td>
+                  <td className="py-2 font-medium text-gray-800">{L(r.label)} <span className="text-gray-400 font-normal">{r.hint}</span></td>
                   <td className="py-2 text-right text-gray-600">{num(r.bills)}</td>
                   <td className="py-2 text-right text-gray-600">{inr(r.sales)}</td>
                   <td className="py-2 text-right font-semibold text-green-700">{inr(r.avg)}</td>
@@ -229,24 +231,24 @@ export default function CustomerInsightsTab({ bills, loading }) {
 
       {/* Weekdays */}
       <ChartCard
-        title="Spending by weekday"
-        subtitle={bestWeekday ? `Customers spend the most per bill on ${bestWeekday.weekday}s (${inr(bestWeekday.avg)})` : ''}
+        title={L('Spending by weekday')}
+        subtitle={bestWeekday ? L('Customers spend the most per bill on {d} ({x})', { d: L(bestWeekday.weekday), x: inr(bestWeekday.avg) }) : ''}
       >
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-gray-500 border-b">
-                <th className="text-left py-2 font-medium">Weekday</th>
-                <th className="text-right py-2 font-medium">Bills</th>
-                <th className="text-right py-2 font-medium">Sales</th>
-                <th className="text-right py-2 font-medium">Avg bill</th>
-                <th className="text-right py-2 font-medium">Items/bill</th>
+                <th className="text-left py-2 font-medium">{L('Weekday')}</th>
+                <th className="text-right py-2 font-medium">{L('Bills')}</th>
+                <th className="text-right py-2 font-medium">{L('Sales')}</th>
+                <th className="text-right py-2 font-medium">{L('Avg bill')}</th>
+                <th className="text-right py-2 font-medium">{L('Items/bill')}</th>
               </tr>
             </thead>
             <tbody>
               {d.weekdays.map(w => (
                 <tr key={w.weekday} className="border-b border-gray-100">
-                  <td className="py-2 font-medium text-gray-800">{w.weekday}</td>
+                  <td className="py-2 font-medium text-gray-800">{L(w.weekday)}</td>
                   <td className="py-2 text-right text-gray-600">{w.bills ? num(w.bills) : '—'}</td>
                   <td className="py-2 text-right text-gray-600">{w.bills ? inr(w.sales) : '—'}</td>
                   <td className={`py-2 text-right font-semibold ${w.weekday === bestWeekday?.weekday ? 'text-green-700' : 'text-gray-700'}`}>{w.bills ? inr(w.avg) : '—'}</td>
@@ -259,19 +261,19 @@ export default function CustomerInsightsTab({ bills, loading }) {
       </ChartCard>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartCard title="Table usage" subtitle={d.busiestTable ? `Busiest: Table ${d.busiestTable.table} with ${d.busiestTable.bills} bills` : ''}>
+        <ChartCard title={L('Table usage')} subtitle={d.busiestTable ? L('Busiest: Table {t} with {n} bills', { t: d.busiestTable.table, n: d.busiestTable.bills }) : ''}>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={d.tables}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="name" />
               <YAxis allowDecimals={false} width={36} />
-              <Tooltip formatter={(v, n, p) => [`${v} bills · ${inr(p.payload.sales)} · avg ${inr(p.payload.avg)}`, 'Table']} />
+              <Tooltip formatter={(v, n, p) => [`${L('{n} bills', { n: v })} · ${inr(p.payload.sales)} · ${L('avg {x}', { x: inr(p.payload.avg) })}`, L('Table')]} />
               <Bar dataKey="bills" fill="#f59e0b" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="Biggest bills" subtitle="Top 5 in this period">
+        <ChartCard title={L('Biggest bills')} subtitle={L('Top 5 in this period')}>
           <div className="space-y-2">
             {d.biggest.map((b, i) => (
               <div key={b.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
@@ -279,9 +281,9 @@ export default function CustomerInsightsTab({ bills, loading }) {
                   <span className="text-xl font-bold text-gray-300 w-7">#{i + 1}</span>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-gray-900">
-                      Table {b.table_number}{b.is_parcel && <span className="ml-2 text-[11px] bg-purple-100 text-purple-700 rounded-full px-2 py-0.5">Parcel</span>}
+                      {L('Table {t}', { t: b.table_number })}{b.is_parcel && <span className="ml-2 text-[11px] bg-purple-100 text-purple-700 rounded-full px-2 py-0.5">{L('Parcel')}</span>}
                     </p>
-                    <p className="text-xs text-gray-500">{formatDateKey(b.date_ist)} · {formatISTTime(b.completed_at)} · {billQty(b)} items</p>
+                    <p className="text-xs text-gray-500">{formatDateKey(b.date_ist)} · {formatISTTime(b.completed_at)} · {L('{n} items', { n: billQty(b) })}</p>
                   </div>
                 </div>
                 <span className="font-bold text-green-600">{inr(billTotal(b))}</span>

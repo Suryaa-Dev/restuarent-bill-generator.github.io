@@ -13,7 +13,9 @@ import {
     sendServerTest,
     getRegistration,
     getSupport,
+    hasPushConfig,
     isBannerDismissed,
+    isSavedOnServer,
     showLocal,
     syncPush,
 } from '../utils/kdsNotify';
@@ -45,7 +47,8 @@ export function useKdsNotify({ branch, kitchenId, lang }) {
         if (sup.push && perm === 'granted') {
             try {
                 const reg = await getRegistration();
-                push = !!(reg?.pushManager && await reg.pushManager.getSubscription());
+                const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+                push = !!sub && isSavedOnServer(sub.endpoint); // the server must know this phone too
             } catch { /* ignore */ }
         }
         setStatus({ sup, perm, enabled: perm === 'granted' && getPref() !== 'off', push });
@@ -115,25 +118,36 @@ export function useKdsNotify({ branch, kitchenId, lang }) {
 
     const disable = useCallback(async () => {
         setBusy(true);
+        // show OFF straight away; the clean-up below can take a moment on a slow network
+        setStatus(st => ({ ...st, enabled: false, push: false }));
+        setDiag(d => ({ ...d, testOk: null, testMsg: '' }));
         try { await disableNotifications(); await refresh(); } finally { setBusy(false); }
     }, [refresh]);
 
-    // Test: if this device is subscribed to server push, the notification travels the REAL path
-    // (phone -> Supabase function -> push service -> phone); otherwise a local one is shown.
+    // Test. A notification is always shown on this phone straight away (proves the phone can show
+    // them). When background push is set up, a second one is sent through the REAL path
+    // (phone -> Supabase function -> push service -> phone) — the server side repairs the
+    // subscription by itself first if needed.
     const test = useCallback(async () => {
         const l = ctxRef.current.lang;
         setBusy(true);
         try {
             const handler = await pingWorker();
-            if (statusRef.current.push) {
-                const res = await sendServerTest();
-                setDiag({ handler, error: getPushError(), testOk: res.ok, testMsg: res.ok ? 'Server test sent — you should get it in a moment (try with the app in the background or closed).' : res.error });
-            } else {
+            const wantsServer = getSupport().push && hasPushConfig();
+            if (!wantsServer) {
                 await showLocal({ title: `🔔 ${tx('evNew', l)} · #T0_01`, body: tx('notifTestBody', l), tag: 'kds-test' });
                 setDiag({ handler, error: getPushError(), testOk: null, testMsg: '' });
+                return;
             }
+            const res = await sendServerTest(ctxRef.current);
+            if (!res.ok) {
+                // the phone itself can still show alerts while the app runs: prove that much
+                await showLocal({ title: `🔔 ${tx('evNew', l)} · #T0_01`, body: tx('notifTestBody', l), tag: 'kds-test' });
+            }
+            setDiag({ handler, error: getPushError(), testOk: res.ok, testMsg: res.ok ? 'Server test sent.' : res.error });
+            await refresh();
         } finally { setBusy(false); }
-    }, []);
+    }, [refresh]);
 
     // refresh the "why is push off" info whenever the status changes
     useEffect(() => {

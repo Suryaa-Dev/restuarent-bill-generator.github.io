@@ -3,6 +3,8 @@ import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, L
 import { ArrowUp, ArrowDown, Search } from 'lucide-react';
 import { inr, num, COLORS } from '../utils/analytics';
 import { formatDateKey, eachDateKey, weekdayOfKey, addDaysToKey, WEEKDAYS_MON_FIRST } from '../../../shared/utils/time';
+import { useDt, useDashLang } from '../../../i18n/dashExtra';
+import { translateItemName } from '../../../i18n/translations';
 import { ChartCard, InsightCard, LoadingBlock } from './shared';
 
 const COLUMNS = [
@@ -18,6 +20,9 @@ const COLUMNS = [
 const DEFAULT_ROWS = 15;
 
 export default function MenuIntelligenceTab({ bills, range, loading, menuItems }) {
+  const L = useDt();
+  const lang = useDashLang();
+  const dish = (name) => translateItemName(name, lang);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState({ key: 'revenue', dir: 'desc' });
@@ -94,17 +99,18 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
     const buckets = {};
     eachDateKey(range.startKey, range.endKey).forEach(k => {
       const b = bucketOf(k);
-      if (!buckets[b]) { buckets[b] = { key: b, label: weekly ? `Wk ${formatDateKey(b, false)}` : formatDateKey(b, false) }; top.forEach(t => { buckets[b][t.key] = 0; }); }
+      if (!buckets[b]) { buckets[b] = { key: b, label: weekly ? `${L('Wk')} ${formatDateKey(b, false)}` : formatDateKey(b, false) }; top.forEach(t => { buckets[b][t.key] = 0; }); }
     });
     bills.forEach(b => b.items.forEach(i => {
       const t = top.find(x => x.key === `${i.name}||${i.category}`);
       const bucket = buckets[bucketOf(b.date_ist)];
       if (t && bucket) bucket[t.key] += i.qty;
     }));
-    return { rows: Object.values(buckets), series: top.map(t => ({ key: t.key, name: t.name })), weekly };
-  }, [items, bills, range]);
+    return { rows: Object.values(buckets), series: top.map(t => ({ key: t.key, name: dish(t.name) })), weekly };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, bills, range, L]);
 
-  if (loading) return <LoadingBlock label="Loading menu intelligence..." />;
+  if (loading) return <LoadingBlock label={L('Loading menu intelligence...')} />;
 
   const hottest = [...items].sort((a, b) => b.quantity - a.quantity)[0];
   const champion = [...items].sort((a, b) => b.revenue - a.revenue)[0];
@@ -115,16 +121,16 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <InsightCard icon="🔥" title="Most sold item" color="bg-red-500" value={hottest?.name || 'N/A'} subtitle={hottest ? `${num(hottest.quantity)} sold` : ''} />
-        <InsightCard icon="💰" title="Highest revenue item" color="bg-green-500" value={champion?.name || 'N/A'} subtitle={champion ? `${inr(champion.revenue)} · ${champion.share.toFixed(0)}% of sales` : ''} />
-        <InsightCard icon="🤝" title="Most common pairing" color="bg-blue-500" value={pairings[0]?.pair || 'Not enough multi-item bills'} subtitle={pairings[0] ? `together in ${pairings[0].count} bills (${pairings[0].pct.toFixed(0)}%)` : ''} />
+        <InsightCard icon="🔥" title={L('Most sold item')} color="bg-red-500" value={hottest ? dish(hottest.name) : 'N/A'} subtitle={hottest ? L('{n} sold', { n: num(hottest.quantity) }) : ''} />
+        <InsightCard icon="💰" title={L('Highest revenue item')} color="bg-green-500" value={champion ? dish(champion.name) : 'N/A'} subtitle={champion ? `${inr(champion.revenue)} · ${L('{n}% of sales', { n: champion.share.toFixed(0) })}` : ''} />
+        <InsightCard icon="🤝" title={L('Most common pairing')} color="bg-blue-500" value={pairings[0]?.pair || L('Not enough multi-item bills')} subtitle={pairings[0] ? L('together in {n} bills ({p}%)', { n: pairings[0].count, p: pairings[0].pct.toFixed(0) }) : ''} />
       </div>
 
       {/* Complete item table */}
       <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-lg font-bold text-gray-900">All items</h3>
+            <h3 className="text-lg font-bold text-gray-900">{L('All items')}</h3>
             <p className="text-sm text-gray-500">{tableRows.length} of {items.length} items sold in this period</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -133,7 +139,7 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search item..."
+                placeholder={L('Search item...')}
                 className="pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
               />
             </div>
@@ -142,7 +148,7 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
               onChange={(e) => setCategory(e.target.value)}
               className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
             >
-              <option value="all">All categories</option>
+              <option value="all">{L('All categories')}</option>
               {categories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
@@ -156,7 +162,7 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
                 {COLUMNS.map(c => (
                   <th key={c.key} className={`py-3 px-3 font-semibold text-gray-700 ${c.align === 'right' ? 'text-right' : 'text-left'}`}>
                     <button onClick={() => toggleSort(c.key)} className="inline-flex items-center gap-1 hover:text-orange-600">
-                      {c.label}
+                      {L(c.label)}
                       {sort.key === c.key && (sort.dir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}
                     </button>
                   </th>
@@ -167,7 +173,7 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
               {visibleRows.map((item, index) => (
                 <tr key={item.key} className="border-b border-gray-100 hover:bg-gray-50">
                   <td className="py-2.5 px-2 text-gray-400">{index + 1}</td>
-                  <td className="py-2.5 px-3 font-medium text-gray-900">{item.name}</td>
+                  <td className="py-2.5 px-3 font-medium text-gray-900">{dish(item.name)}</td>
                   <td className="py-2.5 px-3 text-gray-500">{item.category}</td>
                   <td className="py-2.5 px-3 text-right text-gray-700">{num(item.quantity)}</td>
                   <td className="py-2.5 px-3 text-right font-semibold text-green-600">{inr(item.revenue)}</td>
@@ -177,7 +183,7 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
                 </tr>
               ))}
               {visibleRows.length === 0 && (
-                <tr><td colSpan={COLUMNS.length + 1} className="py-8 text-center text-gray-400">No items match.</td></tr>
+                <tr><td colSpan={COLUMNS.length + 1} className="py-8 text-center text-gray-400">{L('No items match.')}</td></tr>
               )}
             </tbody>
           </table>
@@ -188,22 +194,22 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
             onClick={() => setShowAll(s => !s)}
             className="mt-4 w-full py-2.5 rounded-lg bg-orange-50 text-orange-700 font-semibold hover:bg-orange-100"
           >
-            {showAll ? `Show top ${DEFAULT_ROWS} only` : `Show all ${tableRows.length} items`}
+            {showAll ? L('Show top {n} only', { n: DEFAULT_ROWS }) : L('Show all {n} items', { n: tableRows.length })}
           </button>
         )}
       </div>
 
       {/* Not sold */}
       <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-        <h3 className="text-lg font-bold text-gray-900">Not sold in this period</h3>
-        <p className="text-sm text-gray-500 mb-4">Items that are on the menu but had zero sales. Candidates to promote, rework or remove.</p>
+        <h3 className="text-lg font-bold text-gray-900">{L('Not sold in this period')}</h3>
+        <p className="text-sm text-gray-500 mb-4">{L('Items that are on the menu but had zero sales. Candidates to promote, rework or remove.')}</p>
         {unsold.length === 0 ? (
-          <p className="text-gray-500 text-sm">Every item on the menu sold at least once. 🎉</p>
+          <p className="text-gray-500 text-sm">{L('Every item on the menu sold at least once. 🎉')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {unsold.map(m => (
               <span key={m.id} className="px-3 py-1.5 rounded-full bg-gray-100 text-gray-700 text-sm">
-                {m.name} <span className="text-gray-400">· {m.category}</span>
+                {dish(m.name)} <span className="text-gray-400">· {m.category}</span>
               </span>
             ))}
           </div>
@@ -211,17 +217,17 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
       </div>
 
       {/* Pairings */}
-      <ChartCard title="Often ordered together" subtitle="Pairs of items that appear in the same bill. % = share of all bills in the period.">
+      <ChartCard title={L('Often ordered together')} subtitle={L('Pairs of items that appear in the same bill. % = share of all bills in the period.')}>
         {pairings.length === 0 ? (
-          <p className="text-gray-500 text-sm">Not enough multi-item bills yet.</p>
+          <p className="text-gray-500 text-sm">{L('Not enough multi-item bills yet.')}</p>
         ) : (
           <ResponsiveContainer width="100%" height={Math.max(220, pairings.length * 34)}>
             <BarChart data={pairings} layout="vertical" margin={{ left: 10 }}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis type="number" allowDecimals={false} />
               <YAxis dataKey="pair" type="category" width={210} tick={{ fontSize: 12 }} />
-              <Tooltip formatter={(v, n, p) => [`${v} bills (${p.payload.pct.toFixed(1)}%)`, 'Together']} />
-              <Bar dataKey="count" name="Bills together" fill="#ff7e47" radius={[0, 4, 4, 0]} />
+              <Tooltip formatter={(v, n, p) => [`${L('{n} bills', { n: v })} (${p.payload.pct.toFixed(1)}%)`, L('Together')]} />
+              <Bar dataKey="count" name={L('Bills together')} fill="#ff7e47" radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -229,7 +235,7 @@ export default function MenuIntelligenceTab({ bills, range, loading, menuItems }
 
       {/* Trend */}
       {trend && (
-        <ChartCard title="Top 5 items over time" subtitle={`Quantity sold per ${trend.weekly ? 'week' : 'day'}`}>
+        <ChartCard title={L('Top 5 items over time')} subtitle={L(trend.weekly ? 'Quantity sold per week' : 'Quantity sold per day')}>
           <ResponsiveContainer width="100%" height={300}>
             <LineChart data={trend.rows}>
               <CartesianGrid strokeDasharray="3 3" />

@@ -3,7 +3,6 @@ import { Check, Pencil, Ban, ShoppingBag, ChefHat } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../../i18n/translations';
 import { ts } from '../../../../i18n/serveExtra';
 import { tx } from '../../../../i18n/kdsExtra';
-import EditServedModal from './EditServedModal';
 
 const fmtTime = (iso) => {
     if (!iso) return '';
@@ -20,12 +19,11 @@ const Chip = ({ className = '', children }) => (
 
 /* ---------- one token card ---------- */
 
-function TokenCard({ token, lang, onToggleServed, onCancel, onUpdate, onEditServed }) {
+function TokenCard({ token, lang, onToggleServed, onCancel, onUpdate }) {
     const cancelled = token.status === 'cancelled';
     const liveItems = token.items.filter(i => !i.removed);
     const allServed = !cancelled && liveItems.length > 0 && liveItems.every(i => i.served);
     const live = !cancelled && !allServed;
-    const anyServed = !cancelled && liveItems.some(i => i.served); // something was served -> it can be edited
 
     const frame = cancelled
         ? 'border-gray-200 bg-gray-50'
@@ -54,19 +52,11 @@ function TokenCard({ token, lang, onToggleServed, onCancel, onUpdate, onEditServ
                         {allServed && <Chip className="bg-green-600 text-white"><Check size={10} /> {t('tokenCompleted', lang)}</Chip>}
                     </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                    {/* one edit icon in the title bar, left of the time, once any item is served:
-                        reduce the quantity of a served dish the customer sent back */}
-                    {anyServed && onEditServed && (
-                        <button
-                            onClick={() => onEditServed(token)}
-                            aria-label={tx('editServedTitle', lang)}
-                            className="w-9 h-9 rounded-full bg-white border border-blue-300 text-blue-700 flex items-center justify-center active:bg-blue-50"
-                        >
-                            <Pencil size={16} />
-                        </button>
-                    )}
+                <div className="shrink-0 text-right leading-tight">
                     <span className="text-xs text-gray-500">{fmtTime(token.createdAt)}</span>
+                    {token.sentBy && (
+                        <p className="text-[10px] text-gray-400 max-w-[6.5rem] truncate" title={token.sentBy}>{token.sentBy}</p>
+                    )}
                 </div>
             </div>
 
@@ -137,9 +127,11 @@ function TokenCard({ token, lang, onToggleServed, onCancel, onUpdate, onEditServ
             </div>
 
             {/* footer actions */}
-            {live && (onCancel || onUpdate) && (
+            {/* one Update Token button: change unserved dishes, add more, or reduce a served dish
+                that was sent back (also after everything is served). Cancel only while cooking. */}
+            {!cancelled && ((live && onCancel) || onUpdate) && (
                 <div className="flex gap-2 p-3 border-t border-black/5">
-                    {onCancel && (
+                    {live && onCancel && (
                     <button
                         onClick={() => onCancel(token)}
                         className="flex-1 py-2.5 rounded-xl border border-red-300 text-red-600 bg-white font-bold text-sm flex items-center justify-center gap-1.5 active:bg-red-50"
@@ -163,10 +155,8 @@ function TokenCard({ token, lang, onToggleServed, onCancel, onUpdate, onEditServ
 
 /* ---------- list (LIFO: newest token first) ---------- */
 
-export default function TokensPanel({ tokens, lang, onToggleServed, onCancel, onUpdate, onEditServed }) {
+export default function TokensPanel({ tokens, lang, onToggleServed, onCancel, onUpdate }) {
     const sorted = [...tokens].sort((a, b) => b.seq - a.seq);
-    const [editTarget, setEditTarget] = useState(null); // { id, initial? }
-    const editToken = editTarget ? tokens.find(x => x.id === editTarget.id) : null;
 
     return (
         <div className="space-y-3">
@@ -184,19 +174,10 @@ export default function TokensPanel({ tokens, lang, onToggleServed, onCancel, on
                         onToggleServed={onToggleServed}
                         onCancel={onCancel}
                         onUpdate={onUpdate}
-                        onEditServed={onEditServed ? (tk) => setEditTarget({ id: tk.id }) : undefined}
                     />
                 ))
             )}
 
-            {editToken && onEditServed && (
-                <EditServedModal
-                    token={editToken}
-                    lang={lang}
-                    onSave={(actions) => onEditServed(editToken, actions)}
-                    onClose={() => setEditTarget(null)}
-                />
-            )}
         </div>
     );
 }

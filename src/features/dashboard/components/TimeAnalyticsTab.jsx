@@ -3,6 +3,7 @@ import { BarChart, Bar, LineChart, Line, ComposedChart, XAxis, YAxis, CartesianG
 import { billTotal, inr, num } from '../utils/analytics';
 import { WEEKDAYS_MON_FIRST, formatHour, formatDateKey, eachDateKey, weekdayOfKey, addDaysToKey } from '../../../shared/utils/time';
 import { ChartCard, InsightCard, LoadingBlock, compactMoney } from './shared';
+import { useDt } from '../../../i18n/dashExtra';
 
 const weekStartKey = (key) => addDaysToKey(key, -WEEKDAYS_MON_FIRST.indexOf(weekdayOfKey(key)));
 
@@ -17,7 +18,9 @@ function toWindows(hours) {
   return out.map(w => `${formatHour(w.start)} – ${formatHour((w.end + 1) % 24)}`);
 }
 
-const MetricToggle = ({ metric, setMetric }) => (
+const MetricToggle = ({ metric, setMetric }) => {
+  const L = useDt();
+  return (
   <div className="flex gap-2 mb-3">
     {[['orders', 'Bills'], ['sales', 'Sales']].map(([k, label]) => (
       <button
@@ -25,13 +28,15 @@ const MetricToggle = ({ metric, setMetric }) => (
         onClick={() => setMetric(k)}
         className={`px-3 py-1.5 rounded-full text-sm font-medium ${metric === k ? 'bg-orange-500 text-white' : 'bg-gray-100 text-gray-700'}`}
       >
-        {label}
+        {L(label)}
       </button>
     ))}
   </div>
-);
+  );
+};
 
 export default function TimeAnalyticsTab({ bills, range, loading }) {
+  const L = useDt();
   const [metric, setMetric] = useState('orders'); // 'orders' | 'sales'
 
   const data = useMemo(() => {
@@ -126,7 +131,7 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
     };
   }, [bills, range]);
 
-  if (loading) return <LoadingBlock label="Loading time analytics..." />;
+  if (loading) return <LoadingBlock label={L('Loading time analytics...')} />;
   if (!data) return null;
 
   const {
@@ -145,53 +150,53 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
       {/* Headline numbers */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <InsightCard
-          icon="🔥" title="Busiest hour" color="bg-red-500"
+          icon="🔥" title={L('Busiest hour')} color="bg-red-500"
           value={formatHour(busiestHour.hour)}
-          subtitle={isSingleDay ? `${busiestHour.orders} bills` : `${busiestHour.avgOrders} bills per day on average`}
+          subtitle={isSingleDay ? L('{n} bills', { n: busiestHour.orders }) : L('{n} bills per day on average', { n: busiestHour.avgOrders })}
         />
         <InsightCard
           icon="📅" color="bg-green-500"
-          title={isSingleDay ? 'Average bill' : 'Strongest weekday'}
-          value={isSingleDay ? inr(avgBill) : bestWeekday?.weekday || '—'}
-          subtitle={isSingleDay ? `${num(avgOrdersPerDay)} bills` : `${inr(bestWeekday?.avgSales)} per day on average`}
+          title={L(isSingleDay ? 'Average bill' : 'Strongest weekday')}
+          value={isSingleDay ? inr(avgBill) : bestWeekday?.weekday ? L(bestWeekday.weekday) : '—'}
+          subtitle={isSingleDay ? L('{n} bills', { n: num(avgOrdersPerDay) }) : L('{x} per day on average', { x: inr(bestWeekday?.avgSales) })}
         />
         <InsightCard
           icon="💰" color="bg-orange-500"
-          title={isSingleDay ? 'Sales' : 'Best day in period'}
+          title={L(isSingleDay ? 'Sales' : 'Best day in period')}
           value={isSingleDay ? inr(avgSalesPerDay) : bestDay ? formatDateKey(bestDay.key) : '—'}
-          subtitle={isSingleDay ? '' : bestDay ? `${inr(bestDay.sales)} · ${bestDay.orders} bills` : ''}
+          subtitle={isSingleDay ? '' : bestDay ? `${inr(bestDay.sales)} · ${L('{n} bills', { n: bestDay.orders })}` : ''}
         />
         <InsightCard
-          icon="📈" title="Average open day" color="bg-blue-500"
+          icon="📈" title={L('Average open day')} color="bg-blue-500"
           value={inr(avgSalesPerDay)}
-          subtitle={`${num(avgOrdersPerDay)} bills · ${nOpen} day${nOpen === 1 ? '' : 's'} with sales`}
+          subtitle={`${L('{n} bills', { n: num(avgOrdersPerDay) })} · ${L('{n} days with sales', { n: nOpen })}`}
         />
       </div>
 
       {/* Staffing guide */}
       <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-        <h3 className="text-lg font-bold text-gray-900 mb-1">Rush &amp; quiet windows</h3>
+        <h3 className="text-lg font-bold text-gray-900 mb-1">{L('Rush & quiet windows')}</h3>
         <p className="text-sm text-gray-500 mb-4">
-          Rush = hours with at least 70% of your busiest hour's bills. Quiet = 30% or less. Based on this period only.
+          {L("Rush = hours with at least 70% of your busiest hour's bills. Quiet = 30% or less. Based on this period only.")}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="rounded-lg bg-red-50 border border-red-100 p-4">
-            <p className="text-sm font-semibold text-red-700 mb-1">Rush</p>
+            <p className="text-sm font-semibold text-red-700 mb-1">{L('Rush')}</p>
             <p className="text-gray-900 font-bold">{toWindows(rush).join(', ') || '—'}</p>
-            <p className="text-xs text-gray-500 mt-1">Have everyone in and prep done before this.</p>
+            <p className="text-xs text-gray-500 mt-1">{L('Have everyone in and prep done before this.')}</p>
           </div>
           <div className="rounded-lg bg-blue-50 border border-blue-100 p-4">
-            <p className="text-sm font-semibold text-blue-700 mb-1">Quiet</p>
-            <p className="text-gray-900 font-bold">{toWindows(quiet).join(', ') || 'No clearly quiet hours'}</p>
-            <p className="text-xs text-gray-500 mt-1">Good time for breaks, restocking, cleaning.</p>
+            <p className="text-sm font-semibold text-blue-700 mb-1">{L('Quiet')}</p>
+            <p className="text-gray-900 font-bold">{toWindows(quiet).join(', ') || L('No clearly quiet hours')}</p>
+            <p className="text-xs text-gray-500 mt-1">{L('Good time for breaks, restocking, cleaning.')}</p>
           </div>
           <div className="rounded-lg bg-orange-50 border border-orange-100 p-4">
-            <p className="text-sm font-semibold text-orange-700 mb-1">{isSingleDay ? 'Top hours' : 'Hottest weekday + hour slots'}</p>
+            <p className="text-sm font-semibold text-orange-700 mb-1">{L(isSingleDay ? 'Top hours' : 'Hottest weekday + hour slots')}</p>
             <ul className="text-gray-900 text-sm space-y-0.5">
               {topSlots.map(s => (
                 <li key={`${s.weekday}-${s.hour}`} className="font-semibold">
-                  {isSingleDay ? '' : `${s.weekday.slice(0, 3)} `}{formatHour(s.hour)}
-                  <span className="font-normal text-gray-500"> · {s.orders} bills · {inr(s.sales)}</span>
+                  {isSingleDay ? '' : `${L(s.weekday)} `}{formatHour(s.hour)}
+                  <span className="font-normal text-gray-500"> · {L('{n} bills', { n: s.orders })} · {inr(s.sales)}</span>
                 </li>
               ))}
             </ul>
@@ -201,18 +206,18 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
 
       {/* Daily trend */}
       {!isSingleDay && (
-        <ChartCard title="Daily trend" subtitle="Sales (bars) and number of bills (line). Dashed line = average open day.">
+        <ChartCard title={L('Daily trend')} subtitle={L('Sales (bars) and number of bills (line). Dashed line = average open day.')}>
           <ResponsiveContainer width="100%" height={300}>
             <ComposedChart data={days}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="label" interval="preserveStartEnd" minTickGap={24} />
               <YAxis yAxisId="left" tickFormatter={compactMoney} width={56} />
               <YAxis yAxisId="right" orientation="right" allowDecimals={false} width={36} />
-              <Tooltip formatter={(v, n) => (n === 'Sales' ? inr(v) : v)} />
+              <Tooltip formatter={(v, n, p) => (p?.dataKey === 'sales' ? inr(v) : v)} />
               <Legend />
               <ReferenceLine yAxisId="left" y={avgSalesPerDay} stroke="#9ca3af" strokeDasharray="5 5" />
-              <Bar yAxisId="left" dataKey="sales" name="Sales" fill="#4ade80" radius={[3, 3, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="orders" name="Bills" stroke="#6366f1" strokeWidth={2} dot={days.length <= 31} />
+              <Bar yAxisId="left" dataKey="sales" name={L('Sales')} fill="#4ade80" radius={[3, 3, 0, 0]} />
+              <Line yAxisId="right" type="monotone" dataKey="orders" name={L('Bills')} stroke="#6366f1" strokeWidth={2} dot={days.length <= 31} />
             </ComposedChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -220,8 +225,8 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
 
       {/* Hour profile */}
       <ChartCard
-        title={isSingleDay ? 'Hour by hour' : 'A typical day, hour by hour'}
-        subtitle={isSingleDay ? 'Per hour (IST)' : `Average per day that had sales (${nOpen} day${nOpen === 1 ? '' : 's'}), IST`}
+        title={L(isSingleDay ? 'Hour by hour' : 'A typical day, hour by hour')}
+        subtitle={isSingleDay ? L('Per hour (IST)') : L('Average per day that had sales ({n} days), IST', { n: nOpen })}
       >
         <MetricToggle metric={metric} setMetric={setMetric} />
         <ResponsiveContainer width="100%" height={300}>
@@ -230,29 +235,29 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
             <XAxis dataKey="label" />
             <YAxis tickFormatter={metric === 'sales' ? compactMoney : undefined} width={metric === 'sales' ? 56 : 40} />
             <Tooltip formatter={(v) => (metric === 'sales' ? inr(v) : v)} />
-            <Bar dataKey={hourKey} name={metric === 'orders' ? 'Bills' : 'Sales'} radius={[4, 4, 0, 0]}>
+            <Bar dataKey={hourKey} name={L(metric === 'orders' ? 'Bills' : 'Sales')} radius={[4, 4, 0, 0]}>
               {hourProfile.map(h => (
                 <Cell key={h.hour} fill={rush.includes(h.hour) ? '#ef4444' : quiet.includes(h.hour) ? '#93c5fd' : '#ff7e47'} />
               ))}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
-        <p className="text-xs text-gray-400 mt-2">Red = rush hours, light blue = quiet hours.</p>
+        <p className="text-xs text-gray-400 mt-2">{L('Red = rush hours, light blue = quiet hours.')}</p>
       </ChartCard>
 
       {/* Weekday profile */}
       {!isSingleDay && (
         <ChartCard
-          title="Which weekdays earn most"
-          subtitle="Average sales per day that had sales, so a month with five Saturdays doesn't unfairly beat one with four."
+          title={L('Which weekdays earn most')}
+          subtitle={L('Average sales per day that had sales, so a month with five Saturdays doesn\'t unfairly beat one with four.')}
         >
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={weekdayProfile}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="short" />
+              <XAxis dataKey="short" tickFormatter={(v) => L(v)} />
               <YAxis tickFormatter={compactMoney} width={56} />
-              <Tooltip formatter={(v) => inr(v)} labelFormatter={(l, p) => p?.[0]?.payload?.weekday || l} />
-              <Bar dataKey="avgSales" name="Avg sales / day" radius={[4, 4, 0, 0]}>
+              <Tooltip formatter={(v) => inr(v)} labelFormatter={(l, p) => L(p?.[0]?.payload?.weekday || l)} />
+              <Bar dataKey="avgSales" name={L('Avg sales / day')} radius={[4, 4, 0, 0]}>
                 {weekdayProfile.map(w => (
                   <Cell
                     key={w.weekday}
@@ -268,17 +273,17 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-gray-500 border-b">
-                  <th className="text-left py-2 font-medium">Weekday</th>
-                  <th className="text-right py-2 font-medium">Days</th>
-                  <th className="text-right py-2 font-medium">Total sales</th>
-                  <th className="text-right py-2 font-medium">Avg sales/day</th>
-                  <th className="text-right py-2 font-medium">Avg bills/day</th>
+                  <th className="text-left py-2 font-medium">{L('Weekday')}</th>
+                  <th className="text-right py-2 font-medium">{L('Days')}</th>
+                  <th className="text-right py-2 font-medium">{L('Total sales')}</th>
+                  <th className="text-right py-2 font-medium">{L('Avg sales/day')}</th>
+                  <th className="text-right py-2 font-medium">{L('Avg bills/day')}</th>
                 </tr>
               </thead>
               <tbody>
                 {weekdayProfile.map(w => (
                   <tr key={w.weekday} className="border-b border-gray-100">
-                    <td className="py-2 font-medium text-gray-800">{w.weekday}</td>
+                    <td className="py-2 font-medium text-gray-800">{L(w.weekday)}</td>
                     <td className="py-2 text-right text-gray-600">{w.days}</td>
                     <td className="py-2 text-right text-gray-600">{inr(w.sales)}</td>
                     <td className="py-2 text-right font-semibold text-green-700">{w.days ? inr(w.avgSales) : '—'}</td>
@@ -293,7 +298,7 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
 
       {/* Weekday x hour heat grid */}
       {!isSingleDay && (
-        <ChartCard title="Busy-slot heat map" subtitle="Every weekday and hour in the period. Darker = busier.">
+        <ChartCard title={L('Busy-slot heat map')} subtitle={L('Every weekday and hour in the period. Darker = busier.')}>
           <MetricToggle metric={metric} setMetric={setMetric} />
           <div className="overflow-x-auto">
             <table className="border-separate border-spacing-1 text-xs">
@@ -306,7 +311,7 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
               <tbody>
                 {WEEKDAYS_MON_FIRST.map(w => (
                   <tr key={w}>
-                    <td className="pr-2 font-medium text-gray-600 whitespace-nowrap">{w.slice(0, 3)}</td>
+                    <td className="pr-2 font-medium text-gray-600 whitespace-nowrap">{L(w.slice(0, 3))}</td>
                     {hoursShown.map(h => {
                       const cell = grid[`${w}-${h}`];
                       const v = cell ? cell[metric] : 0;
@@ -314,7 +319,7 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
                       return (
                         <td
                           key={h}
-                          title={cell ? `${w} ${formatHour(h)}: ${cell.orders} bills, ${inr(cell.sales)}` : `${w} ${formatHour(h)}: no bills`}
+                          title={cell ? `${L(w)} ${formatHour(h)}: ${L('{n} bills', { n: cell.orders })}, ${inr(cell.sales)}` : `${L(w)} ${formatHour(h)}: ${L('no bills')}`}
                           className="h-9 min-w-10 text-center rounded"
                           style={{ background: v ? `rgba(255,126,71,${alpha})` : '#f3f4f6', color: alpha > 0.55 ? '#fff' : '#374151' }}
                         >
@@ -332,17 +337,17 @@ export default function TimeAnalyticsTab({ bills, range, loading }) {
 
       {/* Weekly trend: only when there are at least 2 weeks to compare */}
       {weeks.length >= 2 && (
-        <ChartCard title="Week by week" subtitle="Weeks start on Monday. The first and last week may be partial.">
+        <ChartCard title={L('Week by week')} subtitle={L('Weeks start on Monday. The first and last week may be partial.')}>
           <ResponsiveContainer width="100%" height={280}>
             <LineChart data={weeks}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="label" />
               <YAxis yAxisId="left" tickFormatter={compactMoney} width={56} />
               <YAxis yAxisId="right" orientation="right" allowDecimals={false} width={36} />
-              <Tooltip formatter={(v, n) => (n === 'Sales' ? inr(v) : v)} />
+              <Tooltip formatter={(v, n, p) => (p?.dataKey === 'sales' ? inr(v) : v)} />
               <Legend />
-              <Line yAxisId="left" type="monotone" dataKey="sales" name="Sales" stroke="#ff7e47" strokeWidth={2} />
-              <Line yAxisId="right" type="monotone" dataKey="orders" name="Bills" stroke="#8b5cf6" strokeWidth={2} />
+              <Line yAxisId="left" type="monotone" dataKey="sales" name={L('Sales')} stroke="#ff7e47" strokeWidth={2} />
+              <Line yAxisId="right" type="monotone" dataKey="orders" name={L('Bills')} stroke="#8b5cf6" strokeWidth={2} />
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>

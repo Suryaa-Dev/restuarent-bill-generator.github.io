@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Loader2, LogOut, RefreshCw } from 'lucide-react';
+import { LogOut, RefreshCw } from 'lucide-react';
+import AppLoader from '../../../shared/components/AppLoader';
 import { t } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
 import { clearSavedBranch, getSavedBranch, getSavedLanguage, saveBranch, saveLanguage } from '../../../shared/utils/devicePrefs';
@@ -20,12 +21,7 @@ export default function AuthGate({ children }) {
     const changeLang = (code) => { saveLanguage(code); setLang(code); };
 
     if (status === 'loading') {
-        return (
-            <div className="flex flex-col items-center justify-center h-screen gap-3 text-gray-500">
-                <Loader2 size={28} className="animate-spin text-orange-400" />
-                <div className="text-xl">{t('loading', lang)}</div>
-            </div>
-        );
+        return <AppLoader label={t('loading', lang)} />;
     }
     if (status === 'setup') return <OwnerSetupPage lang={lang} onChangeLang={changeLang} />;
     if (status === 'signedOut') return <LoginPage lang={lang} onChangeLang={changeLang} />;

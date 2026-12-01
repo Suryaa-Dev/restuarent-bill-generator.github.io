@@ -76,7 +76,7 @@ const BADGE = {
 };
 
 /* one recommended dish: rank, what to cook, for whom, how urgent */
-function RecommendationCard({ rec, now, timer, lang }) {
+export function RecommendationCard({ rec, now, timer, lang }) {
     const color = ageColor(rec.oldestSince, now, timer);
     const mins = minutesBetween(rec.oldestSince, now);
     return (
@@ -97,7 +97,7 @@ function RecommendationCard({ rec, now, timer, lang }) {
 }
 
 // colour key: what each urgency colour means for this kitchen's timer
-function Legend({ timer, lang }) {
+export function Legend({ timer, lang }) {
     const items = [
         ['green', tb('legendUpTo', lang, { n: timer.green })],
         ['yellow', tb('legendUpTo', lang, { n: timer.yellow })],
@@ -119,9 +119,7 @@ export default function BatchesTab({ batches, timer, lang }) {
     const { recs, now } = batches;
     return (
         <div className="h-full flex flex-col">
-            <div className="shrink-0 px-3 md:px-4 pt-3 pb-2 space-y-1.5">
-                <p className="text-sm font-bold text-gray-800">{tb('cookOrderTitle', lang)}</p>
-                <p className="text-xs text-gray-500">{tb('cookOrderNote', lang)}</p>
+            <div className="shrink-0 px-3 md:px-4 pt-3 pb-2">
                 <Legend timer={timer} lang={lang} />
             </div>
 

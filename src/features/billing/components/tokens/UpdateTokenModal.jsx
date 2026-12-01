@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { X, Plus, Minus, Search, Lock, ListPlus, ShoppingBag } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../../i18n/translations';
 import { ts } from '../../../../i18n/serveExtra';
+import { tx } from '../../../../i18n/kdsExtra';
 import { CategoryPills, MenuItem, flattenRatePickerItems } from '../../../menu/components/MenuCards';
 import { lineKey } from '../../../kitchens/utils/kitchenLogic';
 import { getCategories } from '../../../menu/utils/menuUtils';
@@ -219,10 +220,12 @@ export default function UpdateTokenModal({ token, menuItems, favoriteItems, modi
         });
         return { line: group[0], locked, editable };
     })();
-    const canSave = dirty && activeRows.length > 0 && !saving;
+    // every plate on this token was already served and all of them were sent back -> the token ends
+    const allSentBack = activeRows.length === 0 && rows.filter(r => !r.wasRemoved && !r.isNew).every(r => r.served);
+    const canSave = dirty && (activeRows.length > 0 || allSentBack) && !saving;
 
     const handleSave = async () => {
-        if (activeRows.length === 0) { setError(t('mustKeepOneItem', lang)); return; }
+        if (activeRows.length === 0 && !allSentBack) { setError(t('mustKeepOneItem', lang)); return; }
 
         const items = rows.map(r => {
             if (r.removed && !r.wasRemoved) return { ...strip(r), qty: r.origQty, removed: true, change: 'removed' };
@@ -265,7 +268,10 @@ export default function UpdateTokenModal({ token, menuItems, favoriteItems, modi
         setSaving(true);
         setError('');
         try {
-            await onSave(items, deltas, parcel);
+            // only served plates were reduced (customer sent food back): the kitchen is not told
+            const servedOnly = !parcelChanged && rows.every(r => r.served || r.wasRemoved
+                || (!r.isNew && !r.removed && r.qty === r.origQty && !modsChanged(r)));
+            await onSave(items, deltas, parcel, { servedOnly, endToken: allSentBack });
         } catch (e) {
             console.error(e);
             setError(t('tokenSaveFailed', lang));
@@ -315,6 +321,9 @@ export default function UpdateTokenModal({ token, menuItems, favoriteItems, modi
 
                     {/* items: name, - qty +   (long-press a dish: cooking instructions) */}
                     <div className="flex-1 overflow-y-auto p-4">
+                        {rows.some(r => r.served && !r.wasRemoved) && (
+                            <p className="text-xs text-green-800 bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2">{tx('editServedHint', lang)}</p>
+                        )}
                         {canCustomize && modifiers.length > 0 && (
                             <p className="text-xs text-gray-500 mb-1">{ts('custLongPressHint', lang)}</p>
                         )}
@@ -331,17 +340,18 @@ export default function UpdateTokenModal({ token, menuItems, favoriteItems, modi
                                     {r.mods?.length > 0 && <p className="text-xs font-bold text-indigo-600">{r.mods.join(', ')}</p>}
                                     <p className="text-sm text-gray-500">
                                         {translatePortion(r.portion, lang)}
+                                        {r.served && (
+                                            <span className="ml-2 inline-flex items-center gap-0.5 text-[10px] font-bold bg-green-100 text-green-700 rounded-full px-2 py-0.5">
+                                                <Lock size={9} /> {t('lockedServed', lang)}{r.qty < r.origQty ? ` ${r.origQty} → ${r.qty}` : ''}
+                                            </span>
+                                        )}
                                         {r.isNew && (
                                             <span className="ml-2 text-[10px] font-bold bg-blue-100 text-blue-700 rounded-full px-2 py-0.5">{t('itemNew', lang)}</span>
                                         )}
                                     </p>
                                 </div>
 
-                                {r.served ? (
-                                    <span className="shrink-0 flex items-center gap-1 text-xs font-bold text-green-700 bg-green-100 rounded-full px-2.5 py-1">
-                                        <Lock size={12} /> {t('lockedServed', lang)} ×{r.qty}
-                                    </span>
-                                ) : r.removed ? (
+                                {r.removed ? (
                                     <button
                                         onClick={() => patchRow(r.uid, { removed: false })}
                                         className="shrink-0 text-sm font-bold text-blue-600 px-2 py-1"
@@ -357,9 +367,11 @@ export default function UpdateTokenModal({ token, menuItems, favoriteItems, modi
                                             <Minus size={16} />
                                         </button>
                                         <span className="font-bold w-8 text-center text-gray-800">{r.qty}</span>
+                                        {/* served plates can only be reduced (sent back), never raised above what was served */}
                                         <button
                                             onClick={() => patchRow(r.uid, { qty: r.qty + 1 })}
-                                            className="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center active:bg-orange-600"
+                                            disabled={r.served && r.qty >= r.origQty}
+                                            className={`w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30 ${r.served ? 'bg-green-600 text-white active:bg-green-700' : 'bg-orange-500 text-white active:bg-orange-600'}`}
                                         >
                                             <Plus size={16} />
                                         </button>
@@ -369,7 +381,7 @@ export default function UpdateTokenModal({ token, menuItems, favoriteItems, modi
                         ))}
 
                         {error && <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">{error}</p>}
-                        {dirty && activeRows.length === 0 && !error && (
+                        {dirty && activeRows.length === 0 && !allSentBack && !error && (
                             <p className="mt-3 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">{t('mustKeepOneItem', lang)}</p>
                         )}
                     </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowUp, ArrowDown } from 'lucide-react';
+import { useDt } from '../../../i18n/dashExtra';
 
 export const ChartCard = ({ title, subtitle, children, className = '' }) => (
   <motion.div
@@ -15,14 +16,28 @@ export const ChartCard = ({ title, subtitle, children, className = '' }) => (
   </motion.div>
 );
 
-export const LoadingBlock = ({ label = 'Loading...' }) => (
-  <div className="flex items-center justify-center py-12">
-    <div className="text-xl text-gray-600">{label}</div>
-  </div>
-);
+export const LoadingBlock = ({ label }) => {
+  const L = useDt();
+  return (
+    <div className="flex items-center justify-center py-12">
+      <div className="text-xl text-gray-600">{label || L('Loading...')}</div>
+    </div>
+  );
+};
+
+// "yesterday" / "previous 7 days" in the dashboard language
+export const useCompareText = () => {
+  const L = useDt();
+  return (label) => {
+    const m = /^previous (\d+) days$/.exec(label || '');
+    return m ? L('previous {n} days', { n: m[1] }) : L(label);
+  };
+};
 
 // `change` is a percentage, or null when there is no previous data to compare with.
 export const StatCard = ({ icon, title, value, change, compareLabel, color, delay = 0, invert = false }) => {
+  const L = useDt();
+  const compareText = useCompareText();
   const hasChange = change !== null && change !== undefined && isFinite(change);
   const rounded = hasChange ? Math.round(change * 10) / 10 : 0;
   const good = invert ? rounded < 0 : rounded > 0;
@@ -46,7 +61,7 @@ export const StatCard = ({ icon, title, value, change, compareLabel, color, dela
       <p className="text-2xl font-bold text-gray-900">{value}</p>
       {compareLabel && (
         <p className="text-xs text-gray-400 mt-1">
-          {hasChange ? `vs ${compareLabel}` : `no data for ${compareLabel}`}
+          {hasChange ? L('vs {x}', { x: compareText(compareLabel) }) : L('no data for {x}', { x: compareText(compareLabel) })}
         </p>
       )}
     </motion.div>

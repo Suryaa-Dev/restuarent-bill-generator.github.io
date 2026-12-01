@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShoppingCart, Printer, Trash2, Plus, Minus, ArrowRightLeft, ListPlus, ShoppingBag, Send, ClipboardList, Info, QrCode } from 'lucide-react';
+import { X, ShoppingCart, Printer, Trash2, Plus, Minus, ArrowRightLeft, ListPlus, ShoppingBag, Send, ClipboardList, Info, QrCode, Circle, CircleCheck } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
 import { FULL_ACCESS } from '../utils/billingPermissions';
@@ -15,9 +15,9 @@ import { renderBillRows, SentNotice } from './BillRows';
 // bottom drawer for current table bill
 // `kitchen` is null in Normal mode (UI stays exactly as before). In Kitchen System mode it
 // carries the token data/handlers and adds: a 4th "Tokens" tab-switch button and a
-// [Clear Bill] [Print Bill] [Show QR] [Send Token] footer.
+// [Paid] [Clear] [Print] [QR] [Send Token] footer (Paid / Clear / Print / QR share the row equally).
 // `perms` (see utils/billingPermissions.js) hides / disables what the logged-in user may not do.
-const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onClose, onQuickAdd, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, perms = FULL_ACCESS, lang }) => {
+const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onClose, onQuickAdd, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, isPaid, onTogglePaid, perms = FULL_ACCESS, lang }) => {
     const press = useLongPress(); // long-press an item -> customise it
     // One row per dish as always (customised portions are merged in); +/- map back to the stored lines
     const rows = mergeLines(currentBill);
@@ -135,7 +135,6 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                             onToggleServed={kitchen.onToggleServed}
                             onCancel={kitchen.onCancel}
                             onUpdate={kitchen.onUpdate}
-                            onEditServed={kitchen.onEditServed}
                         />
                     ) : currentBill.length === 0 ? (
                         <div className="text-center py-12 text-gray-400">
@@ -200,61 +199,76 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                             <span className="text-orange-600">₹{total}</span>
                         </div>
 
+                        {/* [Paid] [Clear] [Print] [QR] share the row equally; [Send Token] keeps its full label */}
                         <div className="flex gap-2">
+                            {perms.paid && onTogglePaid && (
+                            <button
+                                onClick={onTogglePaid}
+                                disabled={total <= 0}
+                                aria-pressed={!!isPaid}
+                                className={`flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-1 ring-2 ring-inset transition-colors disabled:opacity-40 disabled:shadow-none ${isPaid
+                                    ? 'bg-emerald-600 ring-emerald-600 text-white active:bg-emerald-700'
+                                    : 'bg-white ring-emerald-500 text-emerald-700 active:bg-emerald-50'}`}
+                            >
+                                {isPaid
+                                    ? <CircleCheck size={18} className="hidden min-[420px]:block shrink-0" />
+                                    : <Circle size={18} className="hidden min-[420px]:block shrink-0" />}
+                                <span className="truncate">{ta('paidToggle', lang)}</span>
+                            </button>
+                            )}
+
                             {perms.clear && (
                             <button
                                 onClick={onClearBill}
-                                className="flex-1 min-w-0 py-3 rounded-xl font-bold text-sm
+                                className="flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm
                bg-red-500 text-white
                active:bg-red-600
-               shadow-md flex items-center justify-center gap-1.5"
+               shadow-md flex items-center justify-center gap-1"
                             >
-                                <Trash2 size={kitchen ? 18 : 20} className={kitchen ? 'hidden min-[480px]:block shrink-0' : ''} />
-                                <span className="truncate">{t('clearBill', lang)}</span>
+                                <Trash2 size={18} className="hidden min-[480px]:block shrink-0" />
+                                <span className="truncate">{ta('clearShort', lang)}</span>
                             </button>
                             )}
 
                             {perms.print && (
                             <button
                                 onClick={onPrintBill}
-                                className="flex-1 min-w-0 py-3 rounded-xl font-bold text-sm
+                                className="flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm
                bg-gray-800 text-white
                active:bg-black
-               shadow-md flex items-center justify-center gap-1.5"
+               shadow-md flex items-center justify-center gap-1"
                             >
-                                <Printer size={kitchen ? 18 : 20} className={kitchen ? 'hidden min-[480px]:block shrink-0' : ''} />
-                                <span className="truncate">{t('printBill', lang)}</span>
+                                <Printer size={18} className="hidden min-[480px]:block shrink-0" />
+                                <span className="truncate">{ta('printShort', lang)}</span>
                             </button>
                             )}
 
-                            {/* UPI QR for the current bill amount: next to Print Bill, before Send Token */}
-                            {/* Kitchen mode has four buttons: on narrow phones the QR button shrinks to its icon */}
+                            {/* UPI QR for the current bill amount: icon only */}
                             {perms.qr && (
                             <button
                                 onClick={onShowQr}
                                 disabled={total <= 0}
                                 aria-label={ta('showQr', lang)}
                                 title={ta('showQr', lang)}
-                                className={`${kitchen ? 'flex-none w-12 min-[480px]:flex-1 min-[480px]:w-auto' : 'flex-1'} min-w-0 py-3 rounded-xl font-bold text-sm
+                                className="flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm
                bg-blue-600 text-white
                active:bg-blue-700
-               shadow-md flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:shadow-none`}
+               shadow-md flex items-center justify-center disabled:opacity-40 disabled:shadow-none"
                             >
-                                <QrCode size={kitchen ? 18 : 20} className="shrink-0" />
-                                <span className={`truncate ${kitchen ? 'hidden min-[480px]:inline' : ''}`}>{ta('showQr', lang)}</span>
+                                <QrCode size={20} className="shrink-0" />
                             </button>
                             )}
                             {kitchen && perms.send && (
                                 <button
                                     onClick={kitchen.onSend}
                                     disabled={!canSend}
-                                    className={`relative flex-[1.25] min-w-0 py-3 rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-1.5 transition-colors ${canSend
+                                    className={`relative shrink-0 px-2.5 py-3 rounded-xl font-bold text-sm whitespace-nowrap shadow-md flex items-center justify-center gap-1.5 transition-colors ${canSend
                                         ? 'bg-green-600 text-white active:bg-green-700'
                                         : 'bg-gray-200 text-gray-400 shadow-none'
                                         }`}
                                 >
-                                    <Send size={18} />
-                                    <span className="truncate">{t('sendToken', lang)}</span>
+                                    <Send size={18} className="hidden min-[400px]:block shrink-0" />
+                                    <span>{t('sendToken', lang)}</span>
                                     {canSend && (
                                         <span className="absolute -top-2 -right-1.5 bg-orange-500 text-white text-[11px] font-bold min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow">
                                             {kitchen.unsentCount}

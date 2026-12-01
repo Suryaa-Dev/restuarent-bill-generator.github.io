@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Minus, ShoppingBag, ClipboardList } from 'lucide-react';
+import { Plus, Minus, ShoppingBag, ClipboardList, QrCode, Circle, CircleCheck } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
 import { FULL_ACCESS } from '../utils/billingPermissions';
@@ -12,7 +12,7 @@ import { renderBillRows, SentNotice } from './BillRows';
 
 // fixed bill section on desktop
 // fixed bill panel on desktop. `perms` hides / disables what the logged-in user may not do.
-const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, perms = FULL_ACCESS, lang }) => {
+const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, isPaid, onTogglePaid, perms = FULL_ACCESS, lang }) => {
     const press = useLongPress();
     const rows = mergeLines(currentBill);
     const sentNow = () => computeSentQty((kitchen?.tokens || []).filter(tk => tk.status === 'active'));
@@ -50,7 +50,6 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                         onToggleServed={kitchen.onToggleServed}
                         onCancel={kitchen.onCancel}
                         onUpdate={kitchen.onUpdate}
-                        onEditServed={kitchen.onEditServed}
                     />
                 ) : renderBillRows(rows, kitchen, lang, (item, idx, num) => {
                     return (
@@ -140,39 +139,56 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                         </div>
 
                         <div className={`flex ${kitchen ? 'gap-2' : 'gap-4'}`}>
+                            {perms.paid && onTogglePaid && (
+                            <button
+                                onClick={onTogglePaid}
+                                disabled={total <= 0}
+                                aria-pressed={!!isPaid}
+                                className={`flex-1 basis-0 min-w-0 py-2 px-1 rounded-lg font-semibold ring-2 ring-inset transition-all flex items-center justify-center gap-1 disabled:opacity-40 ${kitchen ? 'text-sm' : ''} ${isPaid
+                                    ? 'bg-emerald-600 ring-emerald-600 text-white hover:bg-emerald-700'
+                                    : 'bg-white ring-emerald-500 text-emerald-700 hover:bg-emerald-50'}`}
+                            >
+                                {isPaid ? <CircleCheck size={16} className="shrink-0" /> : <Circle size={16} className="shrink-0" />}
+                                <span className="truncate">{ta('paidToggle', lang)}</span>
+                            </button>
+                            )}
                             {perms.clear && (
                             <button
                                 onClick={onClearBill}
-                                className={`flex-1 min-w-0 bg-red-600 text-white py-2 rounded-lg font-semibold hover:bg-red-800 transition-all ${kitchen ? 'text-sm' : ''}`}
+                                className={`flex-1 basis-0 min-w-0 bg-red-600 text-white py-2 px-1 rounded-lg font-semibold hover:bg-red-800 transition-all truncate ${kitchen ? 'text-sm' : ''}`}
                             >
-                                {t('clearBill', lang)}
+                                {ta('clearShort', lang)}
                             </button>
                             )}
                             {perms.print && (
                             <button
                                 onClick={onPrintBill}
-                                className={`flex-1 min-w-0 bg-gray-700 text-white py-2 rounded-lg font-semibold hover:bg-black transition-all ${kitchen ? 'text-sm' : ''}`}
+                                className={`flex-1 basis-0 min-w-0 bg-gray-700 text-white py-2 px-1 rounded-lg font-semibold hover:bg-black transition-all truncate ${kitchen ? 'text-sm' : ''}`}
                             >
-                                {t('printBill', lang)}
+                                {ta('printShort', lang)}
                             </button>
                             )}
-                            {/* UPI QR for the current bill amount: next to Print Bill, before Send Token */}
+                            {/* UPI QR for the current bill amount: icon only */}
                             {perms.qr && (
                             <button
                                 onClick={onShowQr}
                                 disabled={total <= 0}
                                 title={ta('showQr', lang)}
-                                className={`flex-1 min-w-0 bg-blue-600 text-white py-2 px-1 rounded-lg font-semibold hover:bg-blue-700 transition-all truncate disabled:opacity-40 ${kitchen ? 'text-sm' : ''}`}
+                                aria-label={ta('showQr', lang)}
+                                className="flex-1 basis-0 min-w-0 bg-blue-600 text-white py-2 px-1 rounded-lg font-semibold hover:bg-blue-700 transition-all flex items-center justify-center disabled:opacity-40"
                             >
-                                {ta('showQr', lang)}
+                                <QrCode size={18} />
                             </button>
                             )}
 
-                            {kitchen && perms.send && (
+                        </div>
+
+                        {/* the side panel is narrow: Send Token gets its own row under [Paid][Clear][Print][QR] */}
+                        {kitchen && perms.send && (
                                 <button
                                     onClick={kitchen.onSend}
                                     disabled={!canSend}
-                                    className={`relative flex-1 min-w-0 py-2 rounded-lg font-semibold text-sm transition-all ${canSend
+                                    className={`relative w-full mt-2 py-2 rounded-lg font-semibold text-sm transition-all ${canSend
                                         ? 'bg-green-600 text-white hover:bg-green-700'
                                         : 'bg-gray-200 text-gray-400'
                                         }`}
@@ -186,7 +202,6 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                                 </button>
                             )}
 
-                        </div>
                     </>
                 )}
             </div>

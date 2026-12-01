@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Check, ShoppingBag } from 'lucide-react';
+import { X, Check, CheckCheck, ChefHat, ShoppingBag } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ts } from '../../../i18n/serveExtra';
 import { BORDER, TEXT, DEFAULT_TIMER, ageColor, ageMinutes, normalizeConfig } from '../../kds/utils/kds';
+import { buildRecommendations } from '../../kds/utils/batches';
+import { normalizeBatchWeights } from '../../kds/utils/batchWeights';
+import { RecommendationCard } from '../../kds/components/BatchesTab';
 
 /* =====================================================================
    Serve Management tab (mobile, 3rd tab).
@@ -13,7 +16,15 @@ import { BORDER, TEXT, DEFAULT_TIMER, ageColor, ageMinutes, normalizeConfig } fr
    Pending = token active + line not removed + line not served. Dine-in and parcel orders are both
    shown: dine-in tables in the 2nd pill row, parcel tables in the 3rd row (a table with both
    appears in both rows, each with its own orders).
+   The dish row starts with two special pills:
+     - Cook next : the kitchen screen's cooking-order recommendation (same calculation as the
+                   KDS Batches tab), so the counter can tell the kitchen what to make first
+     - Served    : every dish marked served on the open bills, LAST served first, with its table
+                   and token — to find a Serve tap that was made too early. A bill that is cleared
+                   archives its tokens, so its dishes drop off this list by themselves.
    ===================================================================== */
+
+const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
 const portionShort = (p) => (p ? String(p).trim().charAt(0).toUpperCase() : '');
 
@@ -25,7 +36,7 @@ const qtyLabel = (portions) =>
         .join(' | ');
 
 function ServeManagementTabInner({ tokens, tables, kitchens, onServe, lang }) {
-    const [sel, setSel] = useState(null);        // { mode: 'item', value } | { mode: 'table', value, parcel }
+    const [sel, setSel] = useState(null);        // { mode: 'item', value } | { mode: 'table', value, parcel } | { mode: 'served' | 'cook' }
     const [modal, setModal] = useState(null);    // { table, parcel, item }
     const [busy, setBusy] = useState(false);
     const [now, setNow] = useState(Date.now());
@@ -86,11 +97,43 @@ function ServeManagementTabInner({ tokens, tables, kitchens, onServe, lang }) {
         return [...seen];
     }, [lines]);
 
+    // Served pill: every served dish of the open (not cleared) bills, newest serve first
+    const servedLines = useMemo(() => {
+        if (sel?.mode !== 'served') return [];
+        const out = [];
+        (tokens || []).forEach(tk => {
+            if (tk.status !== 'active') return;
+            (tk.items || []).forEach((it, idx) => {
+                if (it.removed || !it.served || !(it.qty > 0)) return;
+                const at = Date.parse(it.servedAt) || Date.parse(tk.updatedAt) || 0;
+                out.push({ key: `${tk.id}-${idx}`, tk, it, at });
+            });
+        });
+        return out.sort((a, b) => b.at - a.at);
+    }, [sel, tokens]);
+
+    // Cook next pill: the KDS recommendation, kitchen by kitchen (kitchens cook side by side)
+    const cookByKitchen = useMemo(() => {
+        if (sel?.mode !== 'cook') return [];
+        return (kitchens || []).map(k => {
+            const timer = normalizeConfig(k.kdsConfig).timer;
+            const recs = buildRecommendations({
+                tokens: tokens || [], kitchenId: k.id, now, timer,
+                weights: normalizeBatchWeights(k.kdsConfig?.batchWeights),
+            });
+            return { kitchen: k, timer, recs };
+        }).filter(x => x.recs.length > 0);
+    }, [sel, tokens, kitchens, now]);
+
     // a selection whose items are all served simply disappears
     // (a selected TABLE stays while it still has tokens, so its completed tokens stay visible at the bottom)
-    const active = sel && (sel.mode === 'table'
-        ? (mapOf(sel.parcel).has(sel.value) || liveTokensOf(sel.value, sel.parcel).length > 0)
-        : pendingItems.includes(sel.value)) ? sel : null;
+    const keep = (x) => {
+        if (!x) return false;
+        if (x.mode === 'served' || x.mode === 'cook') return true; // stay open (they show an empty note)
+        if (x.mode === 'table') return mapOf(x.parcel).has(x.value) || liveTokensOf(x.value, x.parcel).length > 0;
+        return pendingItems.includes(x.value);
+    };
+    const active = keep(sel) ? sel : null;
     const isOn = (mode, value, parcel = false) =>
         active?.mode === mode && active.value === value && (mode === 'item' || !!active.parcel === parcel);
 
@@ -104,9 +147,9 @@ function ServeManagementTabInner({ tokens, tables, kitchens, onServe, lang }) {
     }, [parcelByTable, active]);
 
     const pick = (mode, value, parcel = false) =>
-        setSel(prev => (prev && prev.mode === mode && prev.value === value && (mode === 'item' || !!prev.parcel === parcel)
+        setSel(prev => (prev && prev.mode === mode && prev.value === value && (mode !== 'table' || !!prev.parcel === parcel)
             ? null
-            : (mode === 'item' ? { mode, value } : { mode, value, parcel })));
+            : (mode === 'table' ? { mode, value, parcel } : { mode, value })));
 
     // same handler as the token card's Serve button; close the modal only when it really saved
     const serve = async (l) => {
@@ -182,20 +225,33 @@ function ServeManagementTabInner({ tokens, tables, kitchens, onServe, lang }) {
 
     return (
         <div className="flex flex-col flex-1 w-full overflow-hidden bg-gray-50">
-            {/* 1. item pills (dishes with pending quantity) */}
-            {pendingItems.length > 0 && (
-                <div className="bg-white border-b px-4 py-3 flex gap-2 overflow-x-auto">
-                    {pendingItems.map(name => (
-                        <button
-                            key={name}
-                            onClick={() => pick('item', name)}
-                            className={`${pillBase} px-4 py-2 ${active?.mode === 'item' && active.value === name ? 'bg-orange-500 text-white' : 'bg-gray-100 text-gray-700'}`}
-                        >
-                            {translateItemName(name, lang)}
-                        </button>
-                    ))}
-                </div>
-            )}
+            {/* 1. one pill per dish with pending quantity, then [Cook next] [Served] right after them */}
+            <div className="bg-white border-b px-4 py-3 flex gap-2 overflow-x-auto">
+                {pendingItems.map(name => (
+                    <button
+                        key={name}
+                        onClick={() => pick('item', name)}
+                        className={`${pillBase} px-4 py-2 ${active?.mode === 'item' && active.value === name ? 'bg-orange-500 text-white' : 'bg-gray-100 text-gray-700'}`}
+                    >
+                        {translateItemName(name, lang)}
+                    </button>
+                ))}
+                {pendingItems.length > 0 && <span className="shrink-0 w-px bg-gray-200 my-1" aria-hidden="true" />}
+                <button
+                    onClick={() => pick('cook')}
+                    aria-pressed={active?.mode === 'cook'}
+                    className={`${pillBase} px-3.5 py-2 inline-flex items-center gap-1.5 ring-2 ring-inset ${active?.mode === 'cook' ? 'bg-amber-500 ring-amber-500 text-white' : 'bg-amber-50 ring-amber-300 text-amber-800'}`}
+                >
+                    <ChefHat size={16} /> {ts('cookNext', lang)}
+                </button>
+                <button
+                    onClick={() => pick('served')}
+                    aria-pressed={active?.mode === 'served'}
+                    className={`${pillBase} px-3.5 py-2 inline-flex items-center gap-1.5 ring-2 ring-inset ${active?.mode === 'served' ? 'bg-green-600 ring-green-600 text-white' : 'bg-green-50 ring-green-300 text-green-800'}`}
+                >
+                    <CheckCheck size={16} /> {ts('servedPill', lang)}
+                </button>
+            </div>
 
             {/* 2. dine-in table pills: number only; waiting time on the border (KDS colours).
                    Tables with nothing to serve are greyed out and not clickable. */}
@@ -245,6 +301,61 @@ function ServeManagementTabInner({ tokens, tables, kitchens, onServe, lang }) {
             <div className="flex-1 overflow-y-auto p-4">
                 {!active && (dineByTable.size > 0 || parcelByTable.size > 0) && (
                     <p className="text-center text-sm text-gray-400 py-10">{ts('pickPrompt', lang)}</p>
+                )}
+
+                {active?.mode === 'cook' && (
+                    cookByKitchen.length === 0 ? (
+                        <p className="text-center text-sm text-gray-400 py-10">{ts('cookEmpty', lang)}</p>
+                    ) : (
+                        <div className="space-y-5">
+                            {cookByKitchen.map(({ kitchen, timer, recs }) => (
+                                <section key={kitchen.id}>
+                                    {cookByKitchen.length > 1 && (
+                                        <div className="flex items-center gap-2 mb-2 text-gray-700">
+                                            <ChefHat size={16} className="shrink-0" />
+                                            <span className="text-sm font-bold truncate">{kitchen.name}</span>
+                                            <span className="flex-1 h-px bg-gray-200" />
+                                        </div>
+                                    )}
+                                    <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 items-start">
+                                        {recs.map(rec => <RecommendationCard key={rec.key} rec={rec} now={now} timer={timer} lang={lang} />)}
+                                    </div>
+                                </section>
+                            ))}
+                        </div>
+                    )
+                )}
+
+                {active?.mode === 'served' && (
+                    servedLines.length === 0 ? (
+                        <p className="text-center text-sm text-gray-400 py-10">{ts('servedEmpty', lang)}</p>
+                    ) : (
+                        <div className="bg-white rounded-2xl border border-gray-200 divide-y divide-black/5 overflow-hidden">
+                            {servedLines.map(({ key, tk, it, at }, n) => {
+                                const mins = at ? Math.max(0, Math.floor((now - at) / 60000)) : null;
+                                return (
+                                    <div key={key} className={`flex items-center gap-3 px-3 py-2.5 ${n === 0 ? 'bg-green-50' : ''}`}>
+                                        <div className={`shrink-0 min-w-[3.25rem] text-center rounded-lg px-1.5 py-1 font-extrabold text-sm ${tk.isParcel ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'}`}>
+                                            {tk.isParcel && <ShoppingBag size={11} className="inline -mt-0.5 mr-0.5" aria-label={t('parcelBadge', lang)} />}T{tk.tableNumber}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <p className="font-semibold text-sm leading-snug text-gray-900 truncate">{translateItemName(it.name, lang)}</p>
+                                            {it.mods?.length > 0 && <p className="text-xs font-bold text-indigo-600 truncate">{it.mods.join(', ')}</p>}
+                                            <p className="text-[11px] text-gray-500">#{tk.tokenNo}</p>
+                                        </div>
+                                        <div className="shrink-0 text-right">
+                                            <p className="font-bold text-gray-800 tabular-nums">{it.qty} <span className="text-xs font-semibold text-gray-500">{translatePortion(it.portion, lang)}</span></p>
+                                            {at > 0 && (
+                                                <p className="text-[11px] text-gray-500 tabular-nums">
+                                                    {timeOf(at)} · {mins < 1 ? ts('justNow', lang) : ts('minAgo', lang).replace('{n}', mins)}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )
                 )}
 
                 {active?.mode === 'item' && (() => {

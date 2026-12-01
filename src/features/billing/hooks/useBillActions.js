@@ -20,7 +20,7 @@ import { billTotal } from '../utils/billMath';
 export function useBillActions(ctx) {
     const {
         branch, lang, kitchenMode, selectedTable, viewingTable, modifiers,
-        bills: { billsRef, commitBills, setTableBill, parcelsRef, setParcelsBoth, enqueueSave, saveQueueRef, billEchoRef, billRowIdRef },
+        bills: { billsRef, commitBills, setTableBill, parcelsRef, setParcelsBoth, paidRef, setPaidMap, clearPaid, enqueueSave, saveQueueRef, billEchoRef, billRowIdRef },
         kitchen: { tokensRef, tokensOfTable, updateTokens, resetTokensForTable },
         allow, onRequireTable, onClosed, onShiftStarted, onTableMoved, refreshItemFrequency,
     } = ctx;
@@ -107,6 +107,7 @@ export function useBillActions(ctx) {
         if (bill.length === 0 && parcelsRef.current[table]) {
             setParcelsBoth({ ...parcelsRef.current, [table]: false });
         }
+        if (bill.length === 0) clearPaid(table);
 
         await enqueueSave(table, bill);
         return undefined;
@@ -230,6 +231,7 @@ export function useBillActions(ctx) {
 
             commitBills(prev => ({ ...prev, [table]: [] }));
             setParcelsBoth({ ...parcelsRef.current, [table]: false });
+            clearPaid(table);
             onClosed();
 
             // this order just fed into "Fav" — refresh so it reflects the latest counts
@@ -258,6 +260,12 @@ export function useBillActions(ctx) {
 
         commitBills(prev => ({ ...prev, [destTable]: sourceItems, [sourceTable]: [] }));
         setParcelsBoth({ ...parcelsRef.current, [destTable]: !!parcelsRef.current[sourceTable], [sourceTable]: false });
+        // a paid bill stays paid on its new table
+        const paidMoved = { ...paidRef.current };
+        if (paidMoved[sourceTable] !== undefined) paidMoved[destTable] = paidMoved[sourceTable];
+        else delete paidMoved[destTable];
+        delete paidMoved[sourceTable];
+        setPaidMap(paidMoved);
         onShiftStarted();
 
         // tokens move with the order right away (only the table part of the number changes: #T7_02 -> #T9_02)

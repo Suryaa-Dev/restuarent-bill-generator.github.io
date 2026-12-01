@@ -25,6 +25,7 @@ import ItemPage from './components/ItemPage';
 import TokenTab from './components/TokenTab';
 import BatchesTab from './components/BatchesTab';
 import { NotifyBanner } from './components/NotifyPanel';
+import AppLoader from '../../shared/components/AppLoader';
 
 const KITCHEN_KEY = 'restaurant_kds_kitchen';
 
@@ -370,11 +371,12 @@ export default function KitchenDisplayPage() {
         if (!kitchens.some(k => k.id === kitchenId)) setKitchenId(kitchens[0].id);
     }, [ready, kitchens, kitchenId]);
 
+    if (!ready && !error) return <AppLoader label={t('loading', lang)} />;
     if (!ready) {
         return (
             <div className="min-h-screen flex flex-col items-center justify-center text-gray-400 gap-3">
                 <ChefHat size={44} className="opacity-50" />
-                <p>{error ? t('kdsLoadError', lang) : t('kdsLoading', lang)}</p>
+                <p>{t('kdsLoadError', lang)}</p>
                 {error && goBack && <button onClick={goBack} className="px-5 py-2 rounded-xl bg-orange-500 text-white font-bold">{t('backToApp', lang)}</button>}
             </div>
         );

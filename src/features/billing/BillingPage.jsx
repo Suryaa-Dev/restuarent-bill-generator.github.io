@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../../i18n/translations';
 import { ta } from '../../i18n/adminExtra';
@@ -38,7 +37,6 @@ import { useTableLocks } from './hooks/useTableLocks';
 import { useBillActions } from './hooks/useBillActions';
 import { useTokenActions } from './hooks/useTokenActions';
 import { useParcelEta } from './hooks/useParcelEta';
-import { roundEtaMinutes } from './utils/parcelEta';
 import { billQuantity, billTotal } from './utils/billMath';
 import { billingPermissions } from './utils/billingPermissions';
 import { buildUnits, groupIndexes } from './utils/customize';
@@ -60,6 +58,7 @@ import ServeManagementTab from './components/ServeManagementTab';
 import CustomizeModal from './components/CustomizeModal';
 import { CancelTokenModal } from './components/tokens/TokensPanel';
 import UpdateTokenModal from './components/tokens/UpdateTokenModal';
+import AppLoader from '../../shared/components/AppLoader';
 
 /* The billing screen: tables, menu, bill / cart, tokens and the Settings page on top of it.
    Data lives in hooks (bills, tokens, menu, favourites); the actions live in useBillActions /
@@ -138,6 +137,10 @@ export default function BillingPage() {
     }, [branch]);
     useEffect(() => { localStorage.setItem('activeTab', activeTab); }, [activeTab]);
     useEffect(() => { if (selectedTable) localStorage.setItem('selectedTable', selectedTable.toString()); }, [selectedTable]);
+    // a new / different table starts on the Fav dishes again
+    useEffect(() => { setSelectedCategory(null); }, [selectedTable]);
+    // picking a table (even the same one again) also goes back to Fav
+    const pickTable = (table) => { setSelectedCategory(null); setSelectedTable(table); };
 
     const closeDrawer = () => {
         setShowCartDrawer(false);
@@ -161,15 +164,10 @@ export default function BillingPage() {
     });
     const tokenActions = useTokenActions({
         branch, lang, kitchenLookup, bills: billsApi, kitchen: kitchenApi, allow,
+        // parcel tokens: ready time estimated when sent (shown as a badge, no popup) and checked
+        // again when the token's dishes are updated
         estimateParcel: parcelEta.estimate,
-        // a parcel token was just sent: tell the waiter what to tell the customer
-        onParcelSent: (token, eta) => showToast(
-            ta('etaSentToast', lang)
-                .replace('{token}', token.tokenNo)
-                .replace('{min}', roundEtaMinutes(eta.minutes))
-                .replace('{time}', new Date(eta.readyAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })),
-            { icon: Clock, tone: 'info', durationMs: 9000 }
-        ),
+        reEstimateParcel: parcelEta.reEstimate,
     });
 
     const printBill = () => {
@@ -186,13 +184,19 @@ export default function BillingPage() {
         if (printed) closeDrawer();
     };
 
+    // Paid toggle (before Clear): the customer already paid, food may still be on its way
+    const togglePaid = (table, bill) => {
+        if (!table || !(perms.paid) || billTotal(bill) <= 0) return;
+        billsApi.setTablePaid(table, !billsApi.isTablePaid(table, bill));
+    };
+
     const openQr = () => { if (allow(P.BILLING_SHOW_QR)) setShowQr(true); };
 
     const handleCancelToken = async (removeFromBill) => {
         if (await tokenActions.cancelToken(cancelTarget, removeFromBill)) setCancelTarget(null);
     };
-    const handleSaveTokenUpdate = async (newItems, deltas, makeParcel) => {
-        if (await tokenActions.saveTokenUpdate(updateTarget, newItems, deltas, makeParcel)) setUpdateTarget(null);
+    const handleSaveTokenUpdate = async (newItems, deltas, makeParcel, opts) => {
+        if (await tokenActions.saveTokenUpdate(updateTarget, newItems, deltas, makeParcel, opts)) setUpdateTarget(null);
     };
 
     // ---- customisation (preparation instructions) of one cart item ----
@@ -349,7 +353,6 @@ export default function BillingPage() {
             onToggleServed: perms.serve ? tokenActions.toggleServed : undefined,
             onCancel: perms.cancel ? (tk) => setCancelTarget(tk) : undefined,
             onUpdate: perms.edit ? (tk) => setUpdateTarget(tk) : undefined,
-            onEditServed: perms.edit ? tokenActions.editServedToken : undefined,
         };
     };
     const drawerKitchen = buildKitchenBundle(drawerTable, viewingBill);
@@ -366,11 +369,7 @@ export default function BillingPage() {
     }
 
     if (loading) {
-        return (
-            <div className="flex items-center justify-center h-screen">
-                <div className="text-xl">{t('loading', lang)}</div>
-            </div>
-        );
+        return <AppLoader label={t('loading', lang)} />;
     }
 
     const qrTable = showCartDrawer ? drawerTable : selectedTable;
@@ -410,7 +409,7 @@ export default function BillingPage() {
                             bills={bills}
                             parcels={parcelBadges}
                             selectedTable={selectedTable}
-                            onSelectTable={setSelectedTable}
+                            onSelectTable={pickTable}
                         />
 
                         <MenuPanel
@@ -435,6 +434,8 @@ export default function BillingPage() {
                             onShowQr={openQr}
                             isParcel={!!(selectedTable && parcels[selectedTable])}
                             onToggleParcel={() => billActions.toggleParcel(selectedTable)}
+                            isPaid={!!selectedTable && billsApi.isTablePaid(selectedTable, currentBill)}
+                            onTogglePaid={() => togglePaid(selectedTable, currentBill)}
                             kitchen={desktopKitchen}
                             onCustomizeLine={onCustomizeLine}
                             onAddUnit={billActions.addPlainUnit}
@@ -470,7 +471,7 @@ export default function BillingPage() {
                 <TableSelectorModal
                     tables={tables}
                     selectedTable={selectedTable}
-                    onSelectTable={setSelectedTable}
+                    onSelectTable={pickTable}
                     onClose={() => setShowTableModal(false)}
                     lang={lang}
                 />
@@ -496,6 +497,8 @@ export default function BillingPage() {
                     onShiftTable={() => { if (allow(P.BILLING_SHIFT_TABLE)) setShowShiftModal(true); }}
                     isParcel={!!parcels[drawerTable]}
                     onToggleParcel={() => billActions.toggleParcel(drawerTable)}
+                    isPaid={!!drawerTable && billsApi.isTablePaid(drawerTable, viewingBill)}
+                    onTogglePaid={() => togglePaid(drawerTable, viewingBill)}
                     kitchen={drawerKitchen}
                     onCustomizeLine={onCustomizeLine}
                     onAddUnit={billActions.addPlainUnit}

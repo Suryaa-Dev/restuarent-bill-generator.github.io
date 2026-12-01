@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { BRANCH_OPTIONS, getSavedBranch } from '../../shared/utils/devicePrefs';
+import { ArrowLeft, RefreshCw, MapPin, CalendarDays, Languages } from 'lucide-react';
+import { BRANCH_OPTIONS, getSavedBranch, getSavedLanguage, saveLanguage } from '../../shared/utils/devicePrefs';
+import { DashLangContext, dt, useDt } from '../../i18n/dashExtra';
 import { useAuth } from '../auth/AuthProvider';
 import { fetchCompletedBills } from '../../services/reportsService';
 import { fetchMenuItems } from '../../services/menuService';
@@ -28,10 +29,19 @@ const TABS = [
   { id: 'reports', label: 'Reports', icon: '📄' },
 ];
 
+const RANGES = [
+  { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
+  { id: 'last7days', label: 'Last 7 Days' },
+  { id: 'last30days', label: 'Last 30 Days' },
+  { id: 'custom', label: 'Custom Range' },
+];
+
 const COLUMNS = 'id, branch, table_number, total, items, completed_at, is_parcel';
 
 // Quick side-by-side branch comparison, shown only when "All Branches" is selected.
 function BranchComparisonBar({ bills }) {
+  const L = useDt();
   const byBranch = {};
   bills.forEach(bill => {
     const key = bill.branch || 'unknown';
@@ -50,13 +60,13 @@ function BranchComparisonBar({ bills }) {
 
   return (
     <div className="bg-white rounded-xl shadow-sm p-4">
-      <h3 className="text-sm font-semibold text-gray-500 mb-3">Branch Comparison</h3>
+      <h3 className="text-sm font-semibold text-gray-500 mb-3">{L('Branch Comparison')}</h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {rows.map(row => (
           <div key={row.id} className="border border-gray-200 rounded-lg p-4 flex items-center justify-between">
             <div>
               <p className="font-bold text-gray-800">{row.label}</p>
-              <p className="text-xs text-gray-500">{num(row.orders)} orders</p>
+              <p className="text-xs text-gray-500">{L('{n} orders', { n: num(row.orders) })}</p>
             </div>
             <p className="text-xl font-bold text-orange-600">{inr(row.revenue)}</p>
           </div>
@@ -70,6 +80,10 @@ export default function DashboardPage() {
   const { branches, allBranches } = useAuth(); // branches this account may see
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('overview');
+  // dashboard language: the same English / Marathi choice as the rest of the app
+  const [lang, setLang] = useState(getSavedLanguage() === 'mr' ? 'mr' : 'en');
+  const changeLang = (l) => { setLang(l); saveLanguage(l); };
+  const L = (text, vars) => dt(text, lang, vars);
   const [dateRange, setDateRange] = useState('today');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
@@ -120,7 +134,7 @@ export default function DashboardPage() {
       setLastRefresh(new Date());
     } catch (err) {
       console.error('Error fetching data:', err);
-      if (id === requestId.current) setError('Could not load data. Check your connection and try Refresh.');
+      if (id === requestId.current) setError('load-failed');
     } finally {
       if (id === requestId.current) setLoading(false);
     }
@@ -141,7 +155,7 @@ export default function DashboardPage() {
   const prevBills = useMemo(() => enrichBills(rawPrevBills, categoryLookup), [rawPrevBills, categoryLookup]);
 
   const renderTabContent = () => {
-    const props = { bills, prevBills, range, prevRange, dateRange, loading, menuItems, branch: selectedBranch };
+    const props = { bills, prevBills, range, prevRange, dateRange, loading, menuItems, branch: selectedBranch, lang };
     switch (activeTab) {
       case 'time': return <TimeAnalyticsTab {...props} />;
       case 'menu': return <MenuIntelligenceTab {...props} />;
@@ -155,96 +169,112 @@ export default function DashboardPage() {
 
   const showEmpty = !loading && !error && !customIncomplete && bills.length === 0;
 
-  return (
-    <div className="min-h-screen bg-gray-50 pb-8">
-      {/* Header */}
-      <div className="bg-white shadow-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <button onClick={() => navigate('/')} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                <ArrowLeft size={24} />
-              </button>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Analytics Dashboard</h1>
-                <p className="text-sm text-gray-500">
-                  {range && <>{formatDateKey(range.startKey)}{range.days > 1 && <> – {formatDateKey(range.endKey)}</>} · {num(bills.length)} bills · </>}
-                  Updated {formatISTTime(lastRefresh)} IST
-                </p>
-              </div>
-            </div>
+  const pill = (active) => `shrink-0 px-3 py-1.5 rounded-full text-sm font-semibold transition-colors ${active
+    ? 'bg-orange-500 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`;
 
-            <div className="flex flex-wrap items-center gap-3">
+  return (
+    <DashLangContext.Provider value={lang}>
+    <div className="min-h-screen bg-gray-50 pb-8">
+      {/* Header: title + language + refresh / branch + period / tabs */}
+      <header className="bg-white shadow-sm sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3">
+          {/* row 1 */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button onClick={() => navigate('/')} aria-label={L('Back')} className="p-2 -ml-1 rounded-full hover:bg-gray-100 shrink-0">
+              <ArrowLeft size={22} />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg sm:text-2xl font-bold text-gray-900 leading-tight truncate">{L('Sales Dashboard')}</h1>
+              <p className="text-xs sm:text-sm text-gray-500 truncate">
+                {range && <>{formatDateKey(range.startKey)}{range.days > 1 && <> – {formatDateKey(range.endKey)}</>} · {L('{n} bills', { n: num(bills.length) })} · </>}
+                {L('Updated {t}', { t: formatISTTime(lastRefresh) })}
+              </p>
+            </div>
+            <div className="flex items-center rounded-full bg-gray-100 p-0.5 shrink-0" role="radiogroup" aria-label="Language / भाषा">
+              <Languages size={15} className="mx-1.5 text-gray-400 hidden sm:block" />
+              {[['en', 'EN'], ['mr', 'मराठी']].map(([id, label]) => (
+                <button
+                  key={id}
+                  role="radio"
+                  aria-checked={lang === id}
+                  onClick={() => changeLang(id)}
+                  className={`px-2.5 py-1 rounded-full text-xs sm:text-sm font-bold transition-colors ${lang === id ? 'bg-white text-orange-600 shadow-sm' : 'text-gray-500'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => fetchData()}
+              disabled={loading}
+              className="p-2 rounded-full hover:bg-gray-100 transition-colors disabled:opacity-50 shrink-0"
+              title={L('Refresh data')}
+              aria-label={L('Refresh data')}
+            >
+              <RefreshCw size={20} className={loading ? 'animate-spin' : ''} />
+            </button>
+          </div>
+
+          {/* row 2: branch + period */}
+          <div className="flex items-center gap-2 mt-3 overflow-x-auto scrollbar-hide pb-1">
+            <label className="shrink-0 flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full border border-gray-300 bg-white focus-within:ring-2 focus-within:ring-orange-400">
+              <MapPin size={15} className="text-orange-500" />
               <select
                 value={selectedBranch}
                 onChange={(e) => setSelectedBranch(e.target.value)}
-                className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium"
+                className="bg-transparent text-sm font-semibold text-gray-800 focus:outline-none pr-1 max-w-[9.5rem] sm:max-w-none truncate"
+                aria-label={L('Branch')}
               >
                 {BRANCH_OPTIONS.filter(b => branches.includes(b.id)).map(b => (
-                  <option key={b.id} value={b.id}>{b.label.en}</option>
+                  <option key={b.id} value={b.id}>{b.label[lang] || b.label.en}</option>
                 ))}
-                {allBranches && <option value="all">All Branches (Combined)</option>}
+                {allBranches && <option value="all">{L('All Branches (Combined)')}</option>}
               </select>
-
-              <select
-                value={dateRange}
-                onChange={(e) => setDateRange(e.target.value)}
-                className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-              >
-                <option value="today">Today</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="last7days">Last 7 Days</option>
-                <option value="last30days">Last 30 Days</option>
-                <option value="custom">Custom Range</option>
-              </select>
-
-              {dateRange === 'custom' && (
-                <>
-                  <input
-                    type="date"
-                    value={customStartDate}
-                    max={customEndDate || undefined}
-                    onChange={(e) => setCustomStartDate(e.target.value)}
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                  <span className="text-gray-400">to</span>
-                  <input
-                    type="date"
-                    value={customEndDate}
-                    min={customStartDate || undefined}
-                    onChange={(e) => setCustomEndDate(e.target.value)}
-                    className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                </>
-              )}
-
-              <button
-                onClick={() => fetchData()}
-                disabled={loading}
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
-                title="Refresh data"
-              >
-                <RefreshCw size={20} className={loading ? 'animate-spin' : ''} />
-              </button>
-            </div>
+            </label>
+            <span className="shrink-0 w-px h-6 bg-gray-200" aria-hidden="true" />
+            <CalendarDays size={16} className="shrink-0 text-gray-400" />
+            {RANGES.map(r => (
+              <button key={r.id} onClick={() => setDateRange(r.id)} className={pill(dateRange === r.id)}>{L(r.label)}</button>
+            ))}
           </div>
+          {dateRange === 'custom' && (
+            <div className="flex items-center gap-2 mt-2">
+              <input
+                type="date"
+                value={customStartDate}
+                max={customEndDate || undefined}
+                onChange={(e) => setCustomStartDate(e.target.value)}
+                className="flex-1 sm:flex-none px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+              <span className="text-gray-400 text-sm">{L('to')}</span>
+              <input
+                type="date"
+                value={customEndDate}
+                min={customStartDate || undefined}
+                onChange={(e) => setCustomEndDate(e.target.value)}
+                className="flex-1 sm:flex-none px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+          )}
 
-          <div className="flex gap-2 mt-4 overflow-x-auto pb-2 scrollbar-hide">
+          {/* row 3: tabs */}
+          <nav className="flex gap-1 mt-2 overflow-x-auto scrollbar-hide -mx-3 sm:-mx-4 px-3 sm:px-4 border-t border-gray-100">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg whitespace-nowrap font-medium transition-all ${
-                  activeTab === tab.id ? 'bg-orange-500 text-white shadow-md' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                aria-current={activeTab === tab.id ? 'page' : undefined}
+                className={`flex items-center gap-1.5 px-3 py-2.5 whitespace-nowrap text-sm font-semibold border-b-2 transition-colors ${
+                  activeTab === tab.id ? 'border-orange-500 text-orange-600' : 'border-transparent text-gray-500 hover:text-gray-800'
                 }`}
               >
-                <span>{tab.icon}</span>
-                <span className="hidden md:inline">{tab.label}</span>
+                <span aria-hidden="true">{tab.icon}</span>
+                <span>{L(tab.label)}</span>
               </button>
             ))}
-          </div>
+          </nav>
         </div>
-      </div>
+      </header>
 
       {selectedBranch === 'all' && !loading && bills.length > 0 && (
         <div className="max-w-7xl mx-auto px-4 mt-6">
@@ -254,17 +284,17 @@ export default function DashboardPage() {
 
       <div className="max-w-7xl mx-auto px-4 mt-6">
         {error && (
-          <div className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>
+          <div className="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{L('Could not load data. Check your connection and try Refresh.')}</div>
         )}
 
         {customIncomplete ? (
           <div className="text-center py-16 text-gray-500 bg-white rounded-xl border border-gray-200">
-            Pick a start and an end date to see that period.
+            {L('Pick a start and an end date to see that period.')}
           </div>
         ) : showEmpty && activeTab !== 'reports' ? (
           <div className="text-center py-16 bg-white rounded-xl border border-gray-200">
-            <p className="text-lg font-semibold text-gray-700">No completed bills in this period</p>
-            <p className="text-sm text-gray-500 mt-1">Try a different date range or branch.</p>
+            <p className="text-lg font-semibold text-gray-700">{L('No completed bills in this period')}</p>
+            <p className="text-sm text-gray-500 mt-1">{L('Try a different date range or branch.')}</p>
           </div>
         ) : (
           <AnimatePresence mode="wait">
@@ -281,5 +311,6 @@ export default function DashboardPage() {
         )}
       </div>
     </div>
+    </DashLangContext.Provider>
   );
 }

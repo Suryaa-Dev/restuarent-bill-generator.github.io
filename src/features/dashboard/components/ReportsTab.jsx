@@ -6,6 +6,7 @@ import { buildReportData } from '../utils/reportData';
 import { generateReportPdf } from '../utils/pdfReport';
 import { inr, num } from '../utils/analytics';
 import { formatDateKey, formatISTDateTime, toISTParts } from '../../../shared/utils/time';
+import { useDt } from '../../../i18n/dashExtra';
 import { StatCard, LoadingBlock } from './shared';
 
 const REPORTS = [
@@ -25,6 +26,7 @@ const csvRow = (cells) => cells.map(csvCell).join(',');
 const money = (n) => (Number(n) || 0).toFixed(2);
 
 export default function ReportsTab({ bills, range, dateRange, branch, loading }) {
+  const L = useDt();
   const [exportStatus, setExportStatus] = useState(null);
   const data = useMemo(() => buildReportData(bills, range), [bills, range]);
   const hasData = bills.length > 0;
@@ -143,7 +145,7 @@ export default function ReportsTab({ bills, range, dateRange, branch, loading })
     }
   };
 
-  if (loading) return <LoadingBlock label="Loading reports..." />;
+  if (loading) return <LoadingBlock label={L('Loading reports...')} />;
 
   return (
     <div className="space-y-6">
@@ -157,32 +159,33 @@ export default function ReportsTab({ bills, range, dateRange, branch, loading })
           {exportStatus === 'success' && <CheckCircle size={20} />}
           {exportStatus === 'error' && <AlertCircle size={20} />}
           <span className="font-medium">
-            {exportStatus === 'generating' && 'Generating report...'}
-            {exportStatus === 'success' && 'Report exported successfully!'}
-            {exportStatus === 'error' && 'Error generating report. Please try again.'}
+            {exportStatus === 'generating' && L('Generating report...')}
+            {exportStatus === 'success' && L('Report exported successfully!')}
+            {exportStatus === 'error' && L('Error generating report. Please try again.')}
           </span>
         </motion.div>
       )}
 
       {/* Hero / quick export */}
       <div className="bg-gradient-to-r from-orange-500 to-red-500 rounded-xl shadow-lg p-6 text-white">
-        <h2 className="text-2xl font-bold">Reports &amp; Exports</h2>
-        <p className="text-orange-50 mt-1">{branchName} · {periodText}</p>
-        <p className="text-orange-100 text-sm">{num(bills.length)} bills in this period</p>
+        <h2 className="text-2xl font-bold">{L('Reports & Exports')}</h2>
+        <p className="text-orange-50 mt-1">{L(branchName)} · {periodText}</p>
+        <p className="text-orange-100 text-sm">{L('{n} bills in this period', { n: num(bills.length) })}</p>
+        <p className="text-orange-100/80 text-xs mt-0.5">{L('Exported files are in English.')}</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
           <button
             onClick={() => exportToPDF('summary')}
             disabled={!hasData}
             className="bg-white text-orange-600 px-6 py-3 rounded-lg font-semibold hover:bg-orange-50 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            <Download size={20} /> Summary (PDF)
+            <Download size={20} /> {L('Summary (PDF)')}
           </button>
           <button
             onClick={() => exportToCSV('summary')}
             disabled={!hasData}
             className="bg-white/15 border border-white/40 text-white px-6 py-3 rounded-lg font-semibold hover:bg-white/25 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            <Download size={20} /> Summary (CSV / Excel)
+            <Download size={20} /> {L('Summary (CSV / Excel)')}
           </button>
         </div>
       </div>
@@ -190,21 +193,21 @@ export default function ReportsTab({ bills, range, dateRange, branch, loading })
       {!hasData ? (
         <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
           <FileText size={36} className="mx-auto text-gray-300 mb-3" />
-          <p className="text-lg font-semibold text-gray-800">Nothing to export for this period</p>
-          <p className="text-sm text-gray-500 mt-1">Pick a date range or branch that has completed bills.</p>
+          <p className="text-lg font-semibold text-gray-800">{L('Nothing to export for this period')}</p>
+          <p className="text-sm text-gray-500 mt-1">{L('Pick a date range or branch that has completed bills.')}</p>
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <StatCard icon={<IndianRupee />} title="Total Sales" value={inr(data.stats.sales)} color="bg-green-500" />
-            <StatCard icon={<ShoppingBag />} title="Bills" value={num(data.stats.orders)} color="bg-blue-500" delay={0.05} />
-            <StatCard icon={<TrendingUp />} title="Average Bill" value={inr(data.stats.avg)} color="bg-purple-500" delay={0.1} />
-            <StatCard icon={<Package />} title="Items Sold" value={num(data.stats.items)} color="bg-orange-500" delay={0.15} />
+            <StatCard icon={<IndianRupee />} title={L('Total Sales')} value={inr(data.stats.sales)} color="bg-green-500" />
+            <StatCard icon={<ShoppingBag />} title={L('Bills')} value={num(data.stats.orders)} color="bg-blue-500" delay={0.05} />
+            <StatCard icon={<TrendingUp />} title={L('Average Bill')} value={inr(data.stats.avg)} color="bg-purple-500" delay={0.1} />
+            <StatCard icon={<Package />} title={L('Items Sold')} value={num(data.stats.items)} color="bg-orange-500" delay={0.15} />
           </div>
 
           <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
-            <h3 className="text-lg font-bold text-gray-900">Report templates</h3>
-            <p className="text-sm text-gray-500 mb-4">Each report covers exactly the branch and dates selected above. PDFs are formatted for A4.</p>
+            <h3 className="text-lg font-bold text-gray-900">{L('Report templates')}</h3>
+            <p className="text-sm text-gray-500 mb-4">{L('Each report covers exactly the branch and dates selected above. PDFs are formatted for A4.')}</p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {REPORTS.map((report, idx) => (
                 <motion.div
@@ -215,11 +218,11 @@ export default function ReportsTab({ bills, range, dateRange, branch, loading })
                   className="p-4 rounded-xl border border-gray-200 hover:border-orange-300 hover:shadow-md transition-all flex flex-col"
                 >
                   <div className="text-3xl mb-2">{report.icon}</div>
-                  <h4 className="font-bold text-gray-900">{report.name}</h4>
-                  <p className="text-sm text-gray-600 mt-1 mb-3 flex-1">{report.description}</p>
+                  <h4 className="font-bold text-gray-900">{L(report.name)}</h4>
+                  <p className="text-sm text-gray-600 mt-1 mb-3 flex-1">{L(report.description)}</p>
                   <div className="flex flex-wrap gap-1.5 mb-4">
                     {report.includes.map(tag => (
-                      <span key={tag} className="text-[11px] px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">{tag}</span>
+                      <span key={tag} className="text-[11px] px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">{L(tag)}</span>
                     ))}
                   </div>
                   <div className="flex gap-2">

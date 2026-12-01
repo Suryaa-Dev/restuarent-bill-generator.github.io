@@ -33,6 +33,21 @@ export async function deleteCompletedBills(ids, branch) {
     return deleted;
 }
 
+// parcel timings of many cleared bills (Order History: promised vs. real time per parcel token)
+export async function fetchParcelTimes(billIds) {
+    const out = [];
+    const cols = 'bill_id, token_no, is_parcel, sent_at, served_at';
+    for (let i = 0; i < billIds.length; i += 100) {
+        const ids = billIds.slice(i, i + 100);
+        const q = (c) => supabase.from('item_timeline').select(c).in('bill_id', ids).eq('is_parcel', true).limit(1000);
+        let { data, error } = await q(`${cols}, eta_minutes`);
+        if (error && (error.code === '42703' || /eta_minutes/.test(error.message || ''))) ({ data, error } = await q(cols));
+        if (error) throw error;
+        out.push(...(data || []));
+    }
+    return out;
+}
+
 // service times of one cleared bill
 export async function fetchBillTimeline(billId) {
     const data = await run(supabase

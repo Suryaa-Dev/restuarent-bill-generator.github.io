@@ -159,10 +159,12 @@ const STR = {
 
         // ---- parcel estimated time ----
         etaTooltip: 'Parcel estimated ready time',
-        etaSentToast: 'Parcel #{token} will be ready in about {min} min (around {time}).',
 
         // ---- UPI QR ----
         showQr: 'Show QR',
+        clearShort: 'Clear',
+        printShort: 'Print',
+        paidToggle: 'Paid',
         qrTitle: 'Scan to pay',
         qrAmount: 'Amount to pay',
         qrHint: 'Scan with any UPI app. Check that the money has arrived before clearing the bill.',
@@ -216,6 +218,9 @@ const STR = {
         kRemoveGroup: 'Remove group',
         kTimerTitle: 'Waiting-time colours',
         kTimerNote: 'A dish changes colour the longer it waits, counted from when the order reached the kitchen.',
+        kCooksTitle: 'Cooks working at the same time',
+        kCooksNote: 'How many dishes this kitchen can cook side by side. Used for the parcel ready time. With 1, dishes are cooked one after the other.',
+        kCooksUsual: 'usual',
         kGreenUntil: 'Green up to (minutes)',
         kYellowUntil: 'Yellow up to (minutes)',
         kOrangeUntil: 'Orange up to (minutes)',
@@ -378,8 +383,10 @@ const STR = {
         'err.unknown': 'काहीतरी चुकले. पुन्हा प्रयत्न करा.',
 
         etaTooltip: 'पार्सल तयार होण्याची अंदाजे वेळ',
-        etaSentToast: 'पार्सल #{token} सुमारे {min} मिनिटांत तयार होईल ({time} च्या आसपास).',
         showQr: 'QR दाखवा',
+        clearShort: 'क्लिअर',
+        printShort: 'प्रिंट',
+        paidToggle: 'पेड',
         qrTitle: 'स्कॅन करून पैसे भरा',
         qrAmount: 'भरायची रक्कम',
         qrHint: 'कोणत्याही UPI अ‍ॅपने स्कॅन करा. बिल क्लिअर करण्याआधी पैसे आल्याची खात्री करा.',
@@ -432,6 +439,9 @@ const STR = {
         kRemoveGroup: 'गट काढा',
         kTimerTitle: 'वेळेचे रंग',
         kTimerNote: 'ऑर्डर किचनला आल्यापासून जितका जास्त वेळ होईल तसा पदार्थाचा रंग बदलतो.',
+        kCooksTitle: 'एकाच वेळी काम करणारे कुक',
+        kCooksNote: 'हे किचन एकाच वेळी किती पदार्थ बनवू शकते. पार्सल तयार होण्याच्या वेळेसाठी वापरले जाते. 1 असल्यास पदार्थ एकामागून एक बनतात.',
+        kCooksUsual: 'नेहमी',
         kGreenUntil: 'हिरवा (मिनिटांपर्यंत)',
         kYellowUntil: 'पिवळा (मिनिटांपर्यंत)',
         kOrangeUntil: 'केशरी (मिनिटांपर्यंत)',

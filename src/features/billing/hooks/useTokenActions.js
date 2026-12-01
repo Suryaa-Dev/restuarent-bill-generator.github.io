@@ -5,14 +5,14 @@ import { t } from '../../../i18n/translations';
 import { PERMISSIONS as P } from '../../auth/permissions';
 import { analyzeBill } from '../../kitchens/utils/kitchenLogic';
 
-/* Kitchen order tokens from the billing screen: send, serve, cancel, update, edit served.
+/* Kitchen order tokens from the billing screen: send, serve, cancel, update (incl. served dishes sent back).
    Every action checks its permission first (`allow`). */
 export function useTokenActions(ctx) {
     const {
         branch, lang, kitchenLookup,
         bills: { billsRef, parcelsRef, setParcelsBoth, enqueueSave, applyBillDelta },
         kitchen: { tokensRef, tokensOfTable, upsertToken, tokenQueueRef, archiveChainRef },
-        allow, estimateParcel, onParcelSent,
+        allow, estimateParcel, reEstimateParcel,
     } = ctx;
 
     const [sendingToken, setSendingToken] = useState(false);
@@ -34,7 +34,6 @@ export function useTokenActions(ctx) {
 
             // new dine-in items and new parcel items are fired as SEPARATE tokens
             let existing = tableTokens;
-            let parcelSent = null;
             for (const parcelGroup of [false, true]) {
                 const group = items
                     .filter(i => !!i.isParcel === parcelGroup)
@@ -43,13 +42,10 @@ export function useTokenActions(ctx) {
                 // parcel: estimate the ready time now (from the kitchen queue as it is) and keep it on the token
                 const eta = parcelGroup && estimateParcel ? estimateParcel(group, tokensRef.current) : null;
                 const created = await createToken({ branch, table, items: group, isParcel: parcelGroup, existing, eta });
-                if (parcelGroup && eta) parcelSent = { token: created, eta };
                 tokenEcho.remember(created.id, Date.parse(created.updatedAt)); // ignore its own INSERT echo
                 upsertToken(created);
                 existing = [...existing, created];
             }
-
-            if (parcelSent && onParcelSent) onParcelSent(parcelSent.token, parcelSent.eta);
 
             // Table + parcel mix: the Parcel button was only for this batch, so switch it off.
             // A fully-parcel order (no dine-in lines) keeps it on for the next items.
@@ -113,50 +109,53 @@ export function useTokenActions(ctx) {
         }
     };
 
-    // All dishes served, but the customer was not happy and sent some back: reduce quantities.
-    // The reduced plates leave the token AND the bill. The KDS is NOT involved (nothing is added,
-    // cancelled or notified there) — any redo of the food is handled by hand.
-    // actions: [{ idx, newQty }]  (idx = position in token.items, newQty 0 = remove the line)
-    const editServedToken = async (token, actions) => {
-        if (!allow(P.TOKENS_EDIT)) return;
-        const tk = tokensRef.current.find(x => x.id === token.id) || token;
-        if (!tk || tk.status !== 'active' || !actions?.length) return;
-
-        const items = tk.items.map(it => ({ ...it }));
-        const deltas = [];
-
-        actions.forEach(({ idx, newQty }) => {
-            const it = items[idx];
-            if (!it || it.removed || !it.served) return;
-            const q = Math.max(0, Math.min(it.qty, Number(newQty) || 0));
-            if (q >= it.qty) return;
-            const diff = it.qty - q;
-
-            if (q === 0) items[idx] = { ...it, removed: true, change: 'removed' };
-            else items[idx] = { ...it, qty: q, change: 'qty', prevQty: it.change === 'qty' && it.prevQty != null ? it.prevQty : it.qty };
-
-            deltas.push({ name: it.name, portion: it.portion, category: it.category, price: it.price, isParcel: !!tk.isParcel, mods: it.mods, delta: -diff });
-        });
-        if (!deltas.length) return;
-
-        const patch = { items };
-        if (!items.some(i => !i.removed)) patch.status = 'cancelled'; // nothing left on this token
-
-        const saved = await tokenQueueRef.current.enqueue(tk.id, patch);
-        upsertToken(saved);
-        await applyBillDelta(tk.tableNumber, deltas);
-    };
-
-    const saveTokenUpdate = async (tk, newItems, deltas, makeParcel) => {
+    // Update Token. Also handles served dishes the customer sent back (their quantity goes down).
+    //   opts.servedOnly  only served plates were reduced -> the kitchen is not told (no new revision)
+    //   opts.endToken    every plate was sent back -> the token ends
+    // A parcel token whose dishes changed gets its ready time checked again: the new estimate
+    // replaces the old one only when it really moved (so the promised time doesn't wobble).
+    const saveTokenUpdate = async (tk, newItems, deltas, makeParcel, opts = {}) => {
         if (!tk || !allow(P.TOKENS_EDIT)) return false;
-        const patch = { items: newItems, revision: (tk.revision || 0) + 1 };
+        const patch = { items: newItems };
+        if (!opts.servedOnly) patch.revision = (tk.revision || 0) + 1;
+        if (opts.endToken) patch.status = 'cancelled';
         // the waiter flipped Parcel on / off for this token (the bill deltas already move the quantities)
         if (makeParcel !== undefined && !!makeParcel !== !!tk.isParcel) patch.is_parcel = !!makeParcel;
-        const saved = await tokenQueueRef.current.enqueue(tk.id, patch);
+
+        const willBeParcel = makeParcel !== undefined ? !!makeParcel : !!tk.isParcel;
+        if (!opts.servedOnly && !opts.endToken && willBeParcel && reEstimateParcel) {
+            const eta = reEstimateParcel({ ...tk, isParcel: true, items: newItems }, tokensRef.current);
+            if (eta) {
+                patch.eta_minutes = eta.minutes;
+                patch.eta_at = new Date(eta.readyAt).toISOString();
+                patch.eta_base_minutes = eta.base;
+            }
+        } else if (!willBeParcel && tk.isParcel && tk.etaMinutes != null) {
+            patch.eta_minutes = null; // no longer a parcel: no ready time
+            patch.eta_at = null;
+            patch.eta_base_minutes = null;
+        }
+
+        // a database that does not have the newest ETA columns yet: save the order change anyway
+        const tries = [
+            patch,
+            (({ eta_base_minutes, ...rest }) => rest)(patch), // eslint-disable-line no-unused-vars
+            (({ eta_base_minutes, eta_minutes, eta_at, ...rest }) => rest)(patch), // eslint-disable-line no-unused-vars
+        ];
+        let saved;
+        for (let i = 0; i < tries.length; i++) {
+            try {
+                saved = await tokenQueueRef.current.enqueue(tk.id, tries[i]);
+                break;
+            } catch (err) {
+                const etaColumnMissing = /eta_/.test(err?.message || '') && Object.keys(tries[i]).some(k => k.startsWith('eta_'));
+                if (!etaColumnMissing || i === tries.length - 1) throw err;
+            }
+        }
         upsertToken(saved);
         if (deltas.length) await applyBillDelta(tk.tableNumber, deltas);
         return true;
     };
 
-    return { sendingToken, sendToken, toggleServed, cancelToken, editServedToken, saveTokenUpdate };
+    return { sendingToken, sendToken, toggleServed, cancelToken, saveTokenUpdate };
 }

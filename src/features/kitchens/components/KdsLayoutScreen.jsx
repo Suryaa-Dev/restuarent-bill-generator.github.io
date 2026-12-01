@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { X, Plus, Search, Trash2, Check, Loader2, Pin, LayoutGrid, Timer } from 'lucide-react';
+import { X, Plus, Search, Trash2, Check, Loader2, Pin, LayoutGrid, Timer, Users } from 'lucide-react';
 import { t, translateCategory, translateItemName } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
 import { ScreenHeader } from './kitchenUi';
 import { getCategories } from '../../menu/utils/menuUtils';
 import { updateKitchenConfig } from '../../../services/kitchensService';
 import { MAX_FEATURED, MAX_GROUPS, itemKey, normalizeConfig } from '../../kds/utils/kds';
+import { cooksOf, defaultCooksOf } from '../../billing/utils/parcelEta';
 
 const inputCls = 'w-full border border-gray-300 rounded-lg px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-orange-400';
 
@@ -112,6 +113,9 @@ export default function KdsConfigScreen({ lang, kitchen, items, onSaved, onBack 
     const [featured, setFeatured] = useState(initial.featured);
     const [groups, setGroups] = useState(initial.groups);
     const [timer, setTimer] = useState(initial.timer);
+    // parcel ready-time estimate: how many dishes this kitchen cooks at the same time
+    const usualCooks = defaultCooksOf(kitchen);
+    const [cooks, setCooks] = useState(() => cooksOf(kitchen));
     const [picker, setPicker] = useState(null); // { type:'featured' } | { type:'group', id }
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -152,6 +156,7 @@ export default function KdsConfigScreen({ lang, kitchen, items, onSaved, onBack 
                 featured,
                 groups: groups.map(g => ({ ...g, name: g.name.trim() })),
                 timer: tm,
+                etaCooks: cooks,
             };
             const updated = await updateKitchenConfig(kitchen.id, cfg);
             onSaved(updated);
@@ -237,6 +242,25 @@ export default function KdsConfigScreen({ lang, kitchen, items, onSaved, onBack 
                     <p className="flex items-center gap-3 text-sm font-medium text-gray-700">
                         <span className="w-3.5 h-3.5 rounded-full shrink-0 bg-red-600" />{ta('kRedAfter', lang)}
                     </p>
+                </Section>
+
+                {/* cooks working side by side (parcel ready-time estimate) */}
+                <Section icon={Users} title={ta('kCooksTitle', lang)} note={ta('kCooksNote', lang)}>
+                    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={ta('kCooksTitle', lang)}>
+                        {[1, 2, 3, 4].map(n => (
+                            <button
+                                key={n}
+                                type="button"
+                                role="radio"
+                                aria-checked={cooks === n}
+                                onClick={() => { touch(); setCooks(n); }}
+                                className={`h-12 rounded-xl border-2 font-bold flex flex-col items-center justify-center leading-tight ${cooks === n ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-gray-200 text-gray-800'}`}
+                            >
+                                <span className="text-lg">{n}</span>
+                                {n === usualCooks && <span className={`text-[10px] font-semibold ${cooks === n ? 'text-orange-100' : 'text-gray-400'}`}>{ta('kCooksUsual', lang)}</span>}
+                            </button>
+                        ))}
+                    </div>
                 </Section>
             </div>
 

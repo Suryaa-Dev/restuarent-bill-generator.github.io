@@ -52,7 +52,7 @@ export function NotifyPanel({ lang, notify }) {
             )}
 
             {enabled && diag.testOk != null && (
-                <p className={`text-xs rounded-lg p-2.5 border ${diag.testOk ? 'text-green-800 bg-green-50 border-green-200' : 'text-red-700 bg-red-50 border-red-200'}`}>
+                <p className={`text-xs rounded-lg p-2.5 border ${diag.testOk ? 'text-green-800 bg-green-50 border-green-200' : 'text-amber-800 bg-amber-50 border-amber-200'}`}>
                     {tx(diag.testOk ? 'notifTestSent' : 'notifTestFailed', lang)}
                 </p>
             )}

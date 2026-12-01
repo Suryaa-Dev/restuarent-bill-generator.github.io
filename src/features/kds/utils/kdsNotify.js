@@ -34,6 +34,12 @@ export const hasPushConfig = () => !!VAPID_PUBLIC_KEY;
 let lastPushError = '';
 export const getPushError = () => lastPushError;
 
+// endpoint the server was last told about from this device. A browser subscription alone is not
+// enough: the server must also have its row, otherwise nothing can reach the phone.
+const SAVED_KEY = 'restaurant_kds_push_saved';
+const markSaved = (endpoint) => { try { if (endpoint) localStorage.setItem(SAVED_KEY, endpoint); else localStorage.removeItem(SAVED_KEY); } catch { /* private mode */ } };
+export const isSavedOnServer = (endpoint) => { try { return !!endpoint && localStorage.getItem(SAVED_KEY) === endpoint; } catch { return false; } };
+
 /* ---------- capability + permission ---------- */
 
 export function getSupport() {
@@ -70,6 +76,17 @@ export async function getRegistration() {
 
 /* ---------- Web Push subscription ---------- */
 
+// does this browser subscription belong to the VAPID key the app is built with?
+function sameKey(sub, vapid) {
+    try {
+        const key = sub.options?.applicationServerKey;
+        if (!key) return true; // browser does not tell: assume it is fine
+        const a = new Uint8Array(key);
+        const b = urlBase64ToUint8Array(vapid);
+        return a.length === b.length && a.every((x, i) => x === b[i]);
+    } catch { return true; }
+}
+
 function urlBase64ToUint8Array(base64) {
     const padding = '='.repeat((4 - (base64.length % 4)) % 4);
     const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
@@ -100,12 +117,27 @@ export async function syncPush(ctx) {
         if (getPermission() !== 'granted' || !ctx.branch) return false;
         const reg = await getRegistration();
         if (!reg || !reg.pushManager) { lastPushError = 'Service worker is not ready (is public/sw.js being served?)'; return false; }
-        const sub = (await reg.pushManager.getSubscription())
-            || (await reg.pushManager.subscribe({
+        let sub = await reg.pushManager.getSubscription();
+        // made with an older VAPID key (key changed / app re-deployed): the server can never
+        // reach it, so replace it with a fresh one
+        if (sub && !sameKey(sub, VAPID_PUBLIC_KEY)) {
+            await sub.unsubscribe().catch(() => {});
+            sub = null;
+        }
+        if (!sub || ctx.fresh) {
+            if (sub) await sub.unsubscribe().catch(() => {});
+            sub = await reg.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-            }));
-        await saveSubscription(sub, ctx);
+            });
+        }
+        try {
+            await saveSubscription(sub, ctx);
+        } catch (e) {
+            markSaved(null);
+            throw e;
+        }
+        markSaved(sub.endpoint);
         return true;
     } catch (e) {
         console.error('KDS push: could not subscribe', e);
@@ -132,15 +164,31 @@ export async function pingWorker() {
 
 // Asks the Supabase edge function to push a test notification to THIS device
 // (goes through the real server path, so it proves push works with the app closed).
-export async function sendServerTest() {
+async function serverTestOnce() {
+    const reg = await getRegistration();
+    const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+    if (!sub) return { ok: false, error: 'This device has no push subscription yet.' };
+    const { data, error } = await requestTestPush(sub.endpoint);
+    if (error) {
+        let detail = error.message || String(error);
+        try { const body = await error.context?.json?.(); if (body?.error) detail = body.error; } catch { /* not JSON */ }
+        return { ok: false, error: `Edge function error: ${detail}` };
+    }
+    if (!data?.sent) return { ok: false, error: data?.error || 'The function ran but could not deliver to this device.' };
+    return { ok: true };
+}
+
+// Test with self-repair: make sure the server has this phone's row, try; if it still fails, make a
+// brand-new subscription (an old one may have expired or belong to another key) and try once more.
+export async function sendServerTest(ctx) {
     try {
-        const reg = await getRegistration();
-        const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
-        if (!sub) return { ok: false, error: 'This device has no push subscription yet.' };
-        const { data, error } = await requestTestPush(sub.endpoint);
-        if (error) return { ok: false, error: `Edge function error: ${error.message || error}` };
-        if (!data?.sent) return { ok: false, error: data?.error || 'The function ran but could not deliver to this device.' };
-        return { ok: true };
+        if (ctx) await syncPush(ctx);
+        let res = await serverTestOnce();
+        if (!res.ok && ctx) {
+            const fixed = await syncPush({ ...ctx, fresh: true });
+            if (fixed) res = await serverTestOnce();
+        }
+        return res;
     } catch (e) {
         return { ok: false, error: e?.message || String(e) };
     }
@@ -161,18 +209,24 @@ export async function enableNotifications(ctx) {
     return { ok: true, push };
 }
 
+// Off = off: the phone's subscription is removed FIRST (that alone stops every server push, even
+// if the server can't be reached), then the server row is cleaned up as a courtesy.
 export async function disableNotifications() {
     localStorage.setItem(PREF_KEY, 'off');
+    let endpoint = null;
     try {
         const reg = await getRegistration();
         const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
         if (sub) {
-            await deletePushSubscription(sub.endpoint);
+            endpoint = sub.endpoint;
             await sub.unsubscribe();
         }
     } catch (e) {
         console.error('KDS push: could not unsubscribe', e);
     }
+    markSaved(null);
+    if (endpoint) deletePushSubscription(endpoint).catch(e => console.warn('KDS push: server row not removed', e?.message));
+    clearShown();
 }
 
 /* ---------- showing a notification from the page ---------- */

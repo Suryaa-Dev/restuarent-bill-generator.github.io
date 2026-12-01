@@ -69,6 +69,7 @@ export function buildTimelineRows({ billId, branch, table, bill, tokens, cleared
                 sent_at: sentAt,
                 served_at: it.served ? validIso(it.servedAt) : null,
                 ...(tk.etaMinutes ? { eta_minutes: tk.etaMinutes } : {}), // parcel estimate vs. real time
+                ...(tk.etaMinutes && tk.etaBase ? { eta_base_minutes: tk.etaBase } : {}), // model minutes (learning)
             });
         });
     });

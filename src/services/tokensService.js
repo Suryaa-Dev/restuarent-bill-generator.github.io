@@ -23,6 +23,8 @@ export function normalizeToken(row) {
         updatedAt: row.updated_at,
         etaMinutes: row.eta_minutes ?? null, // parcel: estimated minutes told to the customer
         etaAt: row.eta_at ?? null,           // parcel: estimated ready time
+        etaBase: row.eta_base_minutes ?? null, // parcel: model minutes before the correction (learning)
+        sentBy: row.sent_by ?? null,         // username of who sent it (filled in by the database)
     };
 }
 
@@ -42,9 +44,11 @@ export async function fetchActiveTokens(branch) {
 
 // Fires a new token. Picks the next number for the table; if another device grabbed the
 // same number a moment ago (unique index), re-reads the table's latest number and retries.
-// eta = { minutes, readyAt } for parcel tokens (optional)
+// eta = { minutes, readyAt, base } for parcel tokens (optional)
 export async function createToken({ branch, table, items, isParcel, existing, eta }) {
-    let withEta = !!eta;
+    // 2 = promised minutes + model minutes, 1 = promised minutes only (database without the newest
+    // column), 0 = no estimate columns at all
+    let etaLevel = eta ? 2 : 0;
     let seq = Math.max(0, ...existing.map(t => t.seq)) + 1;
     for (let attempt = 0; attempt < 4; attempt++) {
         const { data, error } = await supabase
@@ -56,12 +60,13 @@ export async function createToken({ branch, table, items, isParcel, existing, et
                 token_no: formatTokenNo(table, seq),
                 items,
                 is_parcel: !!isParcel,
-                ...(withEta ? { eta_minutes: eta.minutes, eta_at: new Date(eta.readyAt).toISOString() } : {}),
+                ...(etaLevel >= 1 ? { eta_minutes: eta.minutes, eta_at: new Date(eta.readyAt).toISOString() } : {}),
+                ...(etaLevel >= 2 && eta.base != null ? { eta_base_minutes: eta.base } : {}),
             })
             .select()
             .single();
         if (!error) return normalizeToken(data);
-        if (withEta && isMissingColumn(error)) { withEta = false; attempt -= 1; continue; }
+        if (etaLevel > 0 && isMissingColumn(error)) { etaLevel -= 1; attempt -= 1; continue; }
         if (error.code !== '23505') throw error;
 
         const { data: rows, error: readErr } = await supabase

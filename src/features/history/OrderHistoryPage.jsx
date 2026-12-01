@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, X, Search, Calendar, IndianRupee, RefreshCw, ShoppingBag, Trash2, CheckSquare, Square, Check, Loader2, Info } from 'lucide-react';
+import { ArrowLeft, X, Search, Calendar, IndianRupee, RefreshCw, ShoppingBag, Trash2, CheckSquare, Square, Check, Loader2, Info, Timer } from 'lucide-react';
 import { getSavedBranch, branchLabel, getSavedLanguage } from '../../shared/utils/devicePrefs';
 import { translateItemName, translatePortion } from '../../i18n/translations';
 import { ts } from '../../i18n/serveExtra';
 import ServiceTimeModal from '../billing/components/tokens/ServiceTimeModal';
 import { mergeLines } from '../billing/utils/customize';
 import { resolveRange, formatISTDateLabel, formatISTTime } from '../../shared/utils/time';
-import { deleteCompletedBills, fetchBillTimeline, fetchCompletedBills } from '../../services/reportsService';
+import { deleteCompletedBills, fetchBillTimeline, fetchCompletedBills, fetchParcelTimes } from '../../services/reportsService';
+import { parcelTimesByBill } from '../billing/utils/parcelEta';
 import { useAuth } from '../auth/AuthProvider';
 import { PERMISSIONS as P } from '../auth/permissions';
 
@@ -25,6 +26,25 @@ function billKind(bill) {
     if (parcelLines > 0) return 'mixed';
     return bill.is_parcel ? 'parcel' : 'dinein';
 }
+// promised vs. real minutes of a parcel token: green = on time, amber = up to 5 min late, red = later
+const lateTone = (p) => (p.actual == null || p.eta == null ? 'text-gray-500'
+    : p.actual <= p.eta ? 'text-green-700' : p.actual <= p.eta + 5 ? 'text-amber-700' : 'text-red-700');
+
+// one line per parcel token: "Est 20 min · Took 23 min"
+const ParcelTimes = ({ list, showToken }) => (
+    <span className="flex flex-col gap-0.5">
+        {list.map(p => (
+            <span key={p.token} className={`inline-flex items-center gap-1 text-[11px] font-semibold ${lateTone(p)}`}>
+                <Timer size={11} className="shrink-0" />
+                {showToken && <span className="text-gray-400 font-medium">#{p.token}</span>}
+                <span>Est {p.eta != null ? `${p.eta} min` : '—'}</span>
+                <span className="text-gray-300">·</span>
+                <span>{p.actual != null ? `Took ${p.actual} min` : 'Not all served'}</span>
+            </span>
+        ))}
+    </span>
+);
+
 const lineTotal = (list) => list.reduce((sum, i) => sum + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
 
 const KindChips = ({ kind, className = '' }) => (
@@ -51,6 +71,7 @@ export default function OrderHistoryPage() {
     const [loading, setLoading] = useState(true);
     const [selectedBill, setSelectedBill] = useState(null);
     const [timeModal, setTimeModal] = useState(null); // { loading } | { rows, table } | { error }
+    const [parcelTimes, setParcelTimes] = useState(() => new Map()); // billId -> [{ token, eta, actual }]
 
     // service times of a cleared bill (written to item_timeline when the bill was cleared)
     const openTimes = async (bill) => {
@@ -97,6 +118,14 @@ export default function OrderHistoryPage() {
             // paginated, so "All Time" / long ranges are never cut off at Supabase's 1000-row cap
             const rows = await fetchCompletedBills({ range, branch });
             setBills(rows);
+            // parcel bills: promised time vs. how long it really took (all dishes served = handed over)
+            const parcelIds = rows.filter(b => billKind(b) !== 'dinein').map(b => b.id);
+            setParcelTimes(new Map());
+            if (parcelIds.length) {
+                fetchParcelTimes(parcelIds)
+                    .then(list => setParcelTimes(parcelTimesByBill(list)))
+                    .catch(err => console.warn('Parcel times not loaded:', err?.message));
+            }
         } catch (err) {
             console.error('Error loading order history:', err);
         } finally {
@@ -385,6 +414,9 @@ export default function OrderHistoryPage() {
                                                 {itemsPreview(bill) && <span className="text-gray-400"> · {itemsPreview(bill)}</span>}
                                             </p>
                                             <KindChips kind={billKind(bill)} className="mt-1" />
+                                            {parcelTimes.get(bill.id) && (
+                                                <span className="block mt-1"><ParcelTimes list={parcelTimes.get(bill.id)} showToken={parcelTimes.get(bill.id).length > 1} /></span>
+                                            )}
                                         </div>
                                     </div>
                                     <p className="text-lg font-bold text-orange-600 shrink-0">₹{bill.total}</p>
@@ -421,6 +453,9 @@ export default function OrderHistoryPage() {
                                     </button>
                                 </h2>
                                 <KindChips kind={billKind(selectedBill)} className="mt-1" />
+                                {parcelTimes.get(selectedBill.id) && (
+                                    <span className="block mt-1"><ParcelTimes list={parcelTimes.get(selectedBill.id)} showToken /></span>
+                                )}
                                 <p className="text-xs text-gray-500">
                                     {formatDateLabel(selectedBill.completed_at)} · {formatTimeLabel(selectedBill.completed_at)}
                                 </p>
