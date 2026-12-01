@@ -109,6 +109,18 @@ export default function BillingPage() {
     // a serve-only account never lands on the billing tabs
     useEffect(() => { if (!canBill && activeTab !== 'serve') setActiveTab('serve'); }, [canBill, activeTab]);
 
+    // All Tables and Serve are phone screens (bottom bar). On a wide screen the billing view
+    // already shows the tables (with status dots) and the bill panel, so it always shows that.
+    const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia?.('(min-width: 768px)');
+        if (!mq) return undefined;
+        const onChange = (e) => setIsDesktop(e.matches);
+        mq.addEventListener?.('change', onChange);
+        return () => mq.removeEventListener?.('change', onChange);
+    }, []);
+    const shownTab = isDesktop && canBill ? 'home' : activeTab;
+
     // ---- data ----
     const billsApi = useBills({ branch, tables });
     const { bills, billsRef, parcels, loading } = billsApi;
@@ -382,14 +394,14 @@ export default function BillingPage() {
             <BillingHeader
                 onCartClick={handleOpenCartFromHome}
                 cartItemCount={cartItemCount}
-                currentTab={activeTab}
+                currentTab={shownTab}
                 onSettingsClick={() => setPanel('settings')}
                 parcelOn={!!(selectedTable && parcels[selectedTable])}
                 onParcelClick={() => (selectedTable ? billActions.toggleParcel(selectedTable) : setShowTableModal(true))}
                 lang={lang}
             />
 
-            {activeTab === 'home' && (
+            {shownTab === 'home' && (
                 <MobileTableBar
                     selectedTable={selectedTable}
                     total={total}
@@ -402,12 +414,15 @@ export default function BillingPage() {
             )}
 
             <main className="flex flex-1 overflow-hidden pb-16 md:pb-0">
-                {activeTab === 'home' ? (
+                {shownTab === 'home' ? (
                     <>
                         <DesktopTableGrid
                             tables={tables}
                             bills={bills}
                             parcels={parcelBadges}
+                            statuses={tableStatuses}
+                            lockedTables={lockedTables}
+                            lang={lang}
                             selectedTable={selectedTable}
                             onSelectTable={pickTable}
                         />
@@ -432,6 +447,7 @@ export default function BillingPage() {
                             onPrintBill={printBill}
                             onClearBill={billActions.clearBill}
                             onShowQr={openQr}
+                            onShiftTable={() => { if (allow(P.BILLING_SHIFT_TABLE)) setShowShiftModal(true); }}
                             isParcel={!!(selectedTable && parcels[selectedTable])}
                             onToggleParcel={() => billActions.toggleParcel(selectedTable)}
                             isPaid={!!selectedTable && billsApi.isTablePaid(selectedTable, currentBill)}
@@ -443,7 +459,7 @@ export default function BillingPage() {
                             lang={lang}
                         />
                     </>
-                ) : activeTab === 'serve' ? (
+                ) : shownTab === 'serve' ? (
                     <ServeManagementTab
                         tokens={tokens}
                         tables={tables}

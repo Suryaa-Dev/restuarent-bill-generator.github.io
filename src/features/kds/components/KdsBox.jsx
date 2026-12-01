@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CustomBoxBadge } from './CustomBadge';
-import { ArrowUp, ArrowDown, UtensilsCrossed } from 'lucide-react';
+import { BoxBadges } from './CustomBadge';
+import { UtensilsCrossed } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { BORDER, FILL, TEXT, ageMinutes, portionList } from '../utils/kds';
 
@@ -66,19 +66,6 @@ function AgeBadge({ oldest, now, colorKey, lang, small }) {
     );
 }
 
-// arrow badge: ↑3 added / ↓2 cancelled, on the top-right corner
-function FlagBadge({ flag, small }) {
-    if (!flag) return null;
-    const up = flag.dir === 'up';
-    const Icon = up ? ArrowUp : ArrowDown;
-    return (
-        <span className={`absolute z-20 flex items-center gap-0.5 rounded-full bg-white border font-extrabold tabular-nums shadow-sm ${small ? '-top-2 right-2 h-[18px] px-1.5 text-[10px]' : '-top-2.5 right-3 h-5 px-2 text-[11px] md:h-6 md:text-xs'} ${up ? 'text-green-700 border-green-300' : 'text-red-700 border-red-300'}`}>
-            <Icon size={small ? 10 : 13} strokeWidth={3} />
-            {flag.n}
-        </span>
-    );
-}
-
 // the dish photo as a soft backdrop: pinned right, fading out to the left, low opacity,
 // so the name and quantities (left) always stay the clearest thing on the box
 function Backdrop({ img }) {
@@ -105,6 +92,7 @@ function Backdrop({ img }) {
 export default function KdsBox({ name, entry, options, colorKey, flag, small, showZero, onClick, lang, now, img }) {
     const border = BORDER[colorKey || 'none'];
     const custom = (entry?.custom || 0) > 0; // some pending portion has preparation instructions -> badge
+    const parcel = (entry?.parcel || 0) > 0; // some pending portion is for a parcel -> badge
 
     if (small) {
         return (
@@ -114,8 +102,7 @@ export default function KdsBox({ name, entry, options, colorKey, flag, small, sh
                 className={`relative w-full bg-white text-left rounded-xl border-2 shadow-sm px-2.5 pt-3 pb-2 ${border} ${onClick ? 'active:bg-gray-50' : ''}`}
             >
                 {entry && <AgeBadge oldest={entry.oldest} now={now} colorKey={colorKey} lang={lang} small />}
-                {custom && <CustomBoxBadge small lang={lang} />}
-                <FlagBadge flag={flag} small />
+                <BoxBadges flag={flag} custom={custom} parcel={parcel} small lang={lang} />
                 <span className="block text-[13px] font-semibold leading-snug text-gray-900 line-clamp-2 mb-1">{translateItemName(name, lang)}</span>
                 <PortionInline portions={entry?.portions} options={options} lang={lang} />
             </button>
@@ -126,12 +113,11 @@ export default function KdsBox({ name, entry, options, colorKey, flag, small, sh
         <button
             onClick={onClick}
             disabled={!onClick}
-            className={`relative w-full bg-white text-left rounded-2xl border-2 shadow-sm h-[calc(var(--kds-vh)*32)] min-h-[120px] ${border} ${onClick ? 'active:bg-gray-50' : ''}`}
+            className={`relative w-full bg-white text-left rounded-2xl border-2 shadow-sm h-[calc(var(--kds-vh)*30)] min-h-[120px] ${border} ${onClick ? 'active:bg-gray-50' : ''}`}
         >
             <Backdrop img={img} />
             {entry && <AgeBadge oldest={entry.oldest} now={now} colorKey={colorKey} lang={lang} />}
-            {custom && <CustomBoxBadge lang={lang} />}
-            <FlagBadge flag={flag} />
+            <BoxBadges flag={flag} custom={custom} parcel={parcel} lang={lang} />
             <div className="relative z-10 h-full flex flex-col justify-between p-3 pt-4">
                 {/* shrink-0: the name must never be squeezed out by the quantities */}
                 <span className="shrink-0 font-bold text-gray-900 leading-tight line-clamp-2 text-[length:clamp(.95rem,calc(var(--kds-vw)*2.2),1.4rem)]">

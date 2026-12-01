@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShoppingCart, Printer, Trash2, Plus, Minus, ArrowRightLeft, ListPlus, ShoppingBag, Send, ClipboardList, Info, QrCode, Circle, CircleCheck } from 'lucide-react';
+import { X, ShoppingCart, Printer, Trash2, Plus, Minus, ArrowRightLeft, ListPlus, ShoppingBag, Send, ClipboardList, Info, QrCode } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
 import { FULL_ACCESS } from '../utils/billingPermissions';
@@ -11,6 +11,7 @@ import TokensPanel from './tokens/TokensPanel';
 import EtaChip from './EtaChip';
 import ServiceTimeModal from './tokens/ServiceTimeModal';
 import { renderBillRows, SentNotice } from './BillRows';
+import PaidIcon from './PaidIcon';
 
 // bottom drawer for current table bill
 // `kitchen` is null in Normal mode (UI stays exactly as before). In Kitchen System mode it
@@ -201,26 +202,26 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
 
                         {/* [Paid] [Clear] [Print] [QR] share the row equally; [Send Token] keeps its full label */}
                         <div className="flex gap-2">
+                            {/* Paid toggle: a bill icon (fits every phone); a tick on it = paid */}
                             {perms.paid && onTogglePaid && (
                             <button
                                 onClick={onTogglePaid}
                                 disabled={total <= 0}
                                 aria-pressed={!!isPaid}
-                                className={`flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-1 ring-2 ring-inset transition-colors disabled:opacity-40 disabled:shadow-none ${isPaid
+                                aria-label={ta('paidToggle', lang)}
+                                title={ta('paidToggle', lang)}
+                                className={`flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl shadow-md flex items-center justify-center ring-2 ring-inset transition-colors disabled:opacity-40 disabled:shadow-none ${isPaid
                                     ? 'bg-emerald-600 ring-emerald-600 text-white active:bg-emerald-700'
                                     : 'bg-white ring-emerald-500 text-emerald-700 active:bg-emerald-50'}`}
                             >
-                                {isPaid
-                                    ? <CircleCheck size={18} className="hidden min-[420px]:block shrink-0" />
-                                    : <Circle size={18} className="hidden min-[420px]:block shrink-0" />}
-                                <span className="truncate">{ta('paidToggle', lang)}</span>
+                                <PaidIcon paid={isPaid} size={20} />
                             </button>
                             )}
 
                             {perms.clear && (
                             <button
                                 onClick={onClearBill}
-                                className="flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm
+                                className="flex-1 basis-0 min-w-0 py-3 px-0.5 rounded-xl font-bold text-[13px] min-[360px]:text-sm
                bg-red-500 text-white
                active:bg-red-600
                shadow-md flex items-center justify-center gap-1"
@@ -233,7 +234,7 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                             {perms.print && (
                             <button
                                 onClick={onPrintBill}
-                                className="flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm
+                                className="flex-1 basis-0 min-w-0 py-3 px-0.5 rounded-xl font-bold text-[13px] min-[360px]:text-sm
                bg-gray-800 text-white
                active:bg-black
                shadow-md flex items-center justify-center gap-1"
@@ -262,7 +263,7 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                                 <button
                                     onClick={kitchen.onSend}
                                     disabled={!canSend}
-                                    className={`relative shrink-0 px-2.5 py-3 rounded-xl font-bold text-sm whitespace-nowrap shadow-md flex items-center justify-center gap-1.5 transition-colors ${canSend
+                                    className={`relative shrink-0 px-2 min-[360px]:px-2.5 py-3 rounded-xl font-bold text-sm whitespace-nowrap shadow-md flex items-center justify-center gap-1.5 transition-colors ${canSend
                                         ? 'bg-green-600 text-white active:bg-green-700'
                                         : 'bg-gray-200 text-gray-400 shadow-none'
                                         }`}

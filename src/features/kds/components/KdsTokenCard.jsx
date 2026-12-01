@@ -3,7 +3,6 @@ import { CustomInlineBadge } from './CustomBadge';
 import { Check, ShoppingBag } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { tx } from '../../../i18n/kdsExtra';
-import { ts } from '../../../i18n/serveExtra';
 import { BORDER, ageColor } from '../utils/kds';
 import { AgeText } from './KdsBox';
 
@@ -15,7 +14,7 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString('en-IN', {
 const changeNote = (it, lang) => {
     if (it.change === 'renewed') return tx('itemRenewed', lang);
     if (it.change === 'replaced') return `${t('itemReplaced', lang)}${it.replacedFrom ? ` · ${t('replacedFrom', lang)} ${it.replacedFrom}` : ''}`;
-    if (it.change === 'custom') return ts('itemCustomChanged', lang);
+    // 'custom' (instructions changed) is not labelled: the new instructions are shown on the line itself
     if (it.change === 'added') return t('itemNew', lang);
     if (it.change === 'qty' && it.prevQty != null) return `${t('itemQtyChanged', lang)} ${it.prevQty}→${it.qty}`;
     return null;
@@ -57,7 +56,7 @@ export default function KdsTokenCard({ token, lines, oldest, now, timer, isBold,
                     const note = pending ? changeNote(it, lang) : null;
                     const custom = pending && it.mods && it.mods.length > 0; // customised portion: its own bordered row
                     return (
-                        <div key={i} className={`px-3.5 py-2 ${bold ? 'bg-gray-50' : ''} ${pending ? '' : 'opacity-40'} ${custom ? `mx-2 my-1.5 rounded-xl` : ''}`}>
+                        <div key={i} className={`px-[13px] py-2 ${bold ? 'bg-gray-50' : ''} ${pending ? '' : 'opacity-40'} ${custom ? `mx-2 my-1.5 rounded-xl` : ''}`}>
                             <div className="flex items-center gap-3">
                                 <div className="flex-1 min-w-0">
                                     <span className={`block text-[15px] leading-snug ${bold ? 'font-extrabold' : 'font-semibold'} text-gray-900 ${pending ? '' : 'line-through'}`}>
@@ -72,7 +71,7 @@ export default function KdsTokenCard({ token, lines, oldest, now, timer, isBold,
                                 {onServe && pending && idx != null ? (
                                     <button
                                         onClick={() => onServe(idx)}
-                                        className="w-[68px] h-10 shrink-0 rounded-xl bg-orange-500 text-white text-sm font-bold active:bg-orange-600"
+                                        className="w-[66px] h-10 shrink-0 rounded-xl bg-orange-500 text-white text-sm font-bold active:bg-orange-600"
                                     >
                                         {t('serve', lang)}
                                     </button>

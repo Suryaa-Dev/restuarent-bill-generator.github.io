@@ -1,6 +1,7 @@
 import React from 'react';
-import { ListChecks } from 'lucide-react';
+import { ListChecks, ShoppingBag, ArrowUp, ArrowDown } from 'lucide-react';
 import { ts } from '../../../i18n/serveExtra';
+import { t } from '../../../i18n/translations';
 
 /* "This item has customised portions" marker, used on KDS boxes, item rows and token cards.
 
@@ -10,16 +11,35 @@ import { ts } from '../../../i18n/serveExtra';
 
 const BASE = 'kds-orbit flex items-center justify-center rounded-full bg-indigo-600 text-white border-2 border-indigo-600 shadow-sm';
 
-// KDS box: absolutely positioned at a FIXED spot to the right of the timer badge, so it never moves
-// when the timer is missing or its text gets longer ("9 min" -> "120 min").
-export function CustomBoxBadge({ small, lang }) {
+/* Badges on the TOP-RIGHT border of a KDS box, always in this order (left to right):
+       [↑2 / ↓1]  [customised]  [parcel]
+   - arrow: quantity added / cancelled (shown for a while after the change, as before)
+   - customised: some waiting portion has preparation instructions
+   - parcel: some waiting portion is for a parcel order
+   Each one is there only while it applies, so it disappears once those portions are served. */
+export function BoxBadges({ flag, custom, parcel, small, lang }) {
+    if (!flag && !custom && !parcel) return null;
+    const up = flag?.dir === 'up';
+    const FlagIcon = up ? ArrowUp : ArrowDown;
+    const h = small ? 'h-[18px]' : 'h-5 md:h-6';
+    const w = small ? 'w-6' : 'w-7 md:w-8';
     return (
-        <span
-            title={ts('customizedItem', lang)}
-            aria-label={ts('customizedItem', lang)}
-            className={`${BASE} absolute z-20 ${small ? '-top-2 left-[3.6rem] h-[18px] w-6' : '-top-2.5 left-[5rem] h-5 w-7 md:h-6 md:w-8'}`}
-        >
-            <ListChecks size={small ? 11 : 13} strokeWidth={2.75} />
+        <span className={`absolute z-20 flex items-center gap-1 ${small ? '-top-2 right-1.5' : '-top-2.5 right-3'}`}>
+            {flag && (
+                <span className={`flex items-center gap-0.5 rounded-full bg-white border font-extrabold tabular-nums shadow-sm ${h} ${small ? 'px-1 text-[10px]' : 'px-2 text-[11px] md:text-xs'} ${up ? 'text-green-700 border-green-300' : 'text-red-700 border-red-300'}`}>
+                    <FlagIcon size={small ? 10 : 13} strokeWidth={3} />{flag.n}
+                </span>
+            )}
+            {custom && (
+                <span title={ts('customizedItem', lang)} aria-label={ts('customizedItem', lang)} className={`${BASE} relative ${h} ${w}`}>
+                    <ListChecks size={small ? 11 : 13} strokeWidth={2.75} />
+                </span>
+            )}
+            {parcel && (
+                <span title={t('parcelBadge', lang)} aria-label={t('parcelBadge', lang)} className={`relative flex items-center justify-center rounded-full bg-purple-600 text-white border-2 border-purple-600 shadow-sm ${h} ${w}`}>
+                    <ShoppingBag size={small ? 11 : 13} strokeWidth={2.5} />
+                </span>
+            )}
         </span>
     );
 }

@@ -9,7 +9,7 @@
    ===================================================================== */
 
 export const MAX_FEATURED = 4;
-export const MAX_GROUPS = 4;
+export const MAX_GROUPS = 2; // dish groups under the main boxes (fewer, wider columns = bigger boxes)
 export const DEFAULT_TIMER = { green: 5, yellow: 10, orange: 15 };
 export const FLAG_TTL_MS = 60_000; // how long an up/down arrow stays on a box
 
@@ -61,12 +61,13 @@ export function aggregate(lines) {
     lines.forEach(l => {
         let e = m.get(l.key);
         if (!e) {
-            e = { key: l.key, name: l.item.name, category: l.item.category, portions: {}, total: 0, custom: 0, oldest: Infinity };
+            e = { key: l.key, name: l.item.name, category: l.item.category, portions: {}, total: 0, custom: 0, parcel: 0, oldest: Infinity };
             m.set(l.key, e);
         }
         e.portions[l.item.portion] = (e.portions[l.item.portion] || 0) + l.qty;
         e.total += l.qty;
         if (l.item.mods && l.item.mods.length) e.custom += l.qty; // portions with preparation instructions
+        if (l.token?.isParcel) e.parcel += l.qty;                  // portions for a parcel order
         if (l.enteredAt < e.oldest) e.oldest = l.enteredAt;
     });
     return m;

@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import { Plus, Minus, ShoppingBag, ClipboardList, QrCode, Circle, CircleCheck } from 'lucide-react';
+import { Plus, Minus, ShoppingBag, ClipboardList, QrCode, ArrowRightLeft, Info } from 'lucide-react';
+import PaidIcon from './PaidIcon';
+import { ts } from '../../../i18n/serveExtra';
+import ServiceTimeModal from './tokens/ServiceTimeModal';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
 import { FULL_ACCESS } from '../utils/billingPermissions';
@@ -10,9 +13,13 @@ import TokensPanel from './tokens/TokensPanel';
 import EtaChip from './EtaChip';
 import { renderBillRows, SentNotice } from './BillRows';
 
-// fixed bill section on desktop
-// fixed bill panel on desktop. `perms` hides / disables what the logged-in user may not do.
-const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, isPaid, onTogglePaid, perms = FULL_ACCESS, lang }) => {
+// Fixed bill panel on desktop: the same tools as the phone's cart drawer, laid out for a side panel.
+//   title · (i) service times · ready-time chip
+//   [Shift Table] [Parcel] [Tokens]       (no "Add more": the menu is already in the middle)
+//   bill lines / token cards
+//   total · [Paid] [Clear] [Print] [QR] · [Send Token]
+// `perms` hides / disables what the logged-in user may not do.
+const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, isPaid, onTogglePaid, perms = FULL_ACCESS, lang }) => {
     const press = useLongPress();
     const rows = mergeLines(currentBill);
     const sentNow = () => computeSentQty((kitchen?.tokens || []).filter(tk => tk.status === 'active'));
@@ -23,6 +30,7 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
     };
     const [view, setView] = useState('bill'); // 'bill' | 'tokens' (Kitchen System mode only)
     const [notice, setNotice] = useState(false);
+    const [showTimes, setShowTimes] = useState(false); // service-time proof (Kitchen mode)
     const showTokens = !!kitchen && view === 'tokens';
     const minus = async (idx, qty) => {
         const r = await onChangeQuantity(idx, qty);
@@ -36,8 +44,64 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
             {/* current table info */}
             <h3 className="text-center text-xl font-bold text-gray-700 mb-3 flex items-center justify-center gap-2 flex-wrap">
                 {selectedTable ? `${t('billFor', lang)} ${selectedTable}` : t('billSelectTable', lang)}
+                {kitchen && selectedTable && (
+                    <button
+                        onClick={() => setShowTimes(true)}
+                        aria-label={ts('serviceTimes', lang)}
+                        title={ts('serviceTimes', lang)}
+                        className="p-1.5 rounded-full bg-blue-50 text-blue-600 hover:bg-blue-100"
+                    >
+                        <Info size={17} />
+                    </button>
+                )}
                 {kitchen && <EtaChip eta={kitchen.eta} lang={lang} />}
             </h3>
+
+            {/* action row: shift table / parcel / (kitchen mode) tokens */}
+            <div className="flex items-stretch gap-2 pb-3 mb-2 border-b">
+                {perms.shift && onShiftTable && (
+                    <button
+                        onClick={onShiftTable}
+                        disabled={!selectedTable || currentBill.length === 0}
+                        className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 disabled:opacity-40"
+                    >
+                        <ArrowRightLeft size={18} />
+                        <span className="text-[11px] font-semibold leading-tight text-center">{t('shiftTable', lang)}</span>
+                    </button>
+                )}
+
+                <button
+                    onClick={onToggleParcel}
+                    disabled={(currentBill.length === 0 && !kitchen) || !perms.add}
+                    aria-pressed={!!isParcel}
+                    className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border transition-colors disabled:opacity-40 ${isParcel
+                        ? 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700'
+                        : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+                        }`}
+                >
+                    <ShoppingBag size={18} />
+                    <span className="text-[11px] font-semibold leading-tight text-center">{t('parcel', lang)}</span>
+                </button>
+
+                {kitchen && (
+                    <button
+                        onClick={() => { setNotice(false); setView(v => (v === 'tokens' ? 'bill' : 'tokens')); }}
+                        aria-pressed={showTokens}
+                        className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border transition-colors ${showTokens
+                            ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                            : 'bg-indigo-50 text-indigo-700 border-indigo-100 hover:bg-indigo-100'
+                            }`}
+                    >
+                        <ClipboardList size={18} />
+                        <span className="text-[11px] font-semibold leading-tight text-center">{t('tokens', lang)}</span>
+                        {kitchen.pendingServe > 0 && (
+                            <span className="absolute -top-1.5 -right-1.5 bg-orange-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center">
+                                {kitchen.pendingServe}
+                            </span>
+                        )}
+                    </button>
+                )}
+            </div>
 
             {/* scrollable bill items (or token cards) */}
             <div className="bill-scroll-area mb-3 overflow-y-auto">
@@ -98,40 +162,6 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
 
             {/* total + actions pinned at bottom */}
             <div className="bill-buttons bg-white pt-2 pb-2 shadow-[0_-2px_8px_rgba(0,0,0,0.1)] sticky bottom-0 z-10">
-                <div className={kitchen ? 'grid grid-cols-2 gap-2 mb-2' : ''}>
-                    <button
-                        onClick={onToggleParcel}
-                        disabled={(currentBill.length === 0 && !kitchen) || !perms.add}
-                        aria-pressed={!!isParcel}
-                        className={`w-full ${kitchen ? '' : 'mb-2'} py-2 rounded-lg font-semibold border flex items-center justify-center gap-2 transition-colors disabled:opacity-40 ${isParcel
-                            ? 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700'
-                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
-                            }`}
-                    >
-                        <ShoppingBag size={18} />
-                        {t('parcel', lang)}
-                    </button>
-
-                    {kitchen && (
-                        <button
-                            onClick={() => { setNotice(false); setView(v => (v === 'tokens' ? 'bill' : 'tokens')); }}
-                            aria-pressed={showTokens}
-                            className={`relative w-full py-2 rounded-lg font-semibold border flex items-center justify-center gap-2 transition-colors ${showTokens
-                                ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
-                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                                }`}
-                        >
-                            <ClipboardList size={18} />
-                            {t('tokens', lang)}
-                            {kitchen.pendingServe > 0 && (
-                                <span className="absolute -top-2 -right-2 bg-orange-500 text-white text-[11px] font-bold min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow">
-                                    {kitchen.pendingServe}
-                                </span>
-                            )}
-                        </button>
-                    )}
-                </div>
-
                 {!showTokens && (
                     <>
                         <div className="bg-gray-800 text-white text-xl font-bold p-3 rounded-lg text-center mb-3">
@@ -144,12 +174,13 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                                 onClick={onTogglePaid}
                                 disabled={total <= 0}
                                 aria-pressed={!!isPaid}
-                                className={`flex-1 basis-0 min-w-0 py-2 px-1 rounded-lg font-semibold ring-2 ring-inset transition-all flex items-center justify-center gap-1 disabled:opacity-40 ${kitchen ? 'text-sm' : ''} ${isPaid
+                                aria-label={ta('paidToggle', lang)}
+                                title={ta('paidToggle', lang)}
+                                className={`flex-1 basis-0 min-w-0 py-2 px-1 rounded-lg ring-2 ring-inset transition-all flex items-center justify-center disabled:opacity-40 ${isPaid
                                     ? 'bg-emerald-600 ring-emerald-600 text-white hover:bg-emerald-700'
                                     : 'bg-white ring-emerald-500 text-emerald-700 hover:bg-emerald-50'}`}
                             >
-                                {isPaid ? <CircleCheck size={16} className="shrink-0" /> : <Circle size={16} className="shrink-0" />}
-                                <span className="truncate">{ta('paidToggle', lang)}</span>
+                                <PaidIcon paid={isPaid} size={20} />
                             </button>
                             )}
                             {perms.clear && (
@@ -205,6 +236,15 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                     </>
                 )}
             </div>
+            {showTimes && (
+                <ServiceTimeModal
+                    table={selectedTable}
+                    bill={currentBill}
+                    tokens={kitchen?.tokens || []}
+                    lang={lang}
+                    onClose={() => setShowTimes(false)}
+                />
+            )}
         </div>
     );
 };

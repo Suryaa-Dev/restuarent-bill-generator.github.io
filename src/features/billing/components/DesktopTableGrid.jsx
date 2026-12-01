@@ -1,7 +1,12 @@
 import React from 'react';
-import { ShoppingBag } from 'lucide-react';
+import { Lock, ShoppingBag } from 'lucide-react';
+import { t } from '../../../i18n/translations';
 
-const DesktopTableGrid = ({ tables, bills, parcels, selectedTable, onSelectTable }) => {
+// same three status dots as the phone's All Tables screen (top-right): red = unsent items,
+// orange = sent / not served, green = all served. Only the current status lights up.
+const STATUS_DOTS = [['red', 'bg-red-500'], ['orange', 'bg-orange-500'], ['green', 'bg-green-500']];
+
+const DesktopTableGrid = ({ tables, bills, parcels, statuses, lockedTables = {}, selectedTable, onSelectTable, lang }) => {
     const getTotal = (tableNum) => {
         const bill = bills[tableNum] || [];
         return bill.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -14,6 +19,7 @@ const DesktopTableGrid = ({ tables, bills, parcels, selectedTable, onSelectTable
                 {tables.map(num => {
                     const total = getTotal(num);
                     const isSelected = selectedTable === num;
+                    const locked = !!lockedTables[num]; // another device has this table's cart open
 
                     return (
                         <button
@@ -30,9 +36,22 @@ const DesktopTableGrid = ({ tables, bills, parcels, selectedTable, onSelectTable
                             `}
                         >
 
+                            {/* in use on another device */}
+                            {locked && <Lock size={12} className={`absolute top-1.5 left-1.5 ${isSelected ? 'text-white' : 'text-red-500'}`} aria-label="in use" />}
+
+                            {/* status dots: pinned top-right (on a white pill so they stay visible on the orange selected box) */}
+                            {statuses && (
+                                <span className="absolute top-1.5 right-1.5 flex gap-0.5 rounded-full bg-white/90 px-1 py-0.5" aria-hidden="true">
+                                    {STATUS_DOTS.map(([key, on]) => (
+                                        <span key={key} className={`w-1.5 h-1.5 rounded-full ${statuses[num] === key ? on : 'bg-gray-300'}`} />
+                                    ))}
+                                </span>
+                            )}
+
+                            {/* parcel badge: bottom, so it never covers the dots */}
                             {total > 0 && parcels[num] && (
-                                <span className="absolute top-1 right-1 bg-purple-600 text-white rounded-full p-1" title="Parcel">
-                                    <ShoppingBag size={11} />
+                                <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[9px] font-bold text-white bg-purple-600 rounded-full px-1.5 py-0.5 flex items-center gap-1 leading-none whitespace-nowrap">
+                                    <ShoppingBag size={9} /> {t('parcelBadge', lang)}
                                 </span>
                             )}
                             <span className="text-base font-semibold">T{num}</span>

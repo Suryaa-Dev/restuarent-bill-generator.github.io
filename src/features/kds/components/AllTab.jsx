@@ -33,7 +33,7 @@ export default function AllTab({ config, agg, menuByKey, flags, now, lang, onOpe
                 {slots.map((it, i) => {
                     if (!it) {
                         return (
-                            <div key={i} className="rounded-2xl border-2 border-dashed border-gray-300 h-[calc(var(--kds-vh)*32)] min-h-[124px] flex items-center justify-center text-center text-xs text-gray-400 px-3">
+                            <div key={i} className="rounded-2xl border-2 border-dashed border-gray-300 h-[calc(var(--kds-vh)*30)] min-h-[124px] flex items-center justify-center text-center text-xs text-gray-400 px-3">
                                 {config.featured.length === 0 && i === 0 ? t('kdsSetupBoxes', lang) : ''}
                             </div>
                         );
@@ -58,15 +58,15 @@ export default function AllTab({ config, agg, menuByKey, flags, now, lang, onOpe
                 })}
             </div>
 
-            {/* Part 2 — your custom groups: no titles, just small item boxes (2 per row, so 4 fit a column
-                without scrolling). A box exists only while the dish has pending quantity.
+            {/* Part 2 — your custom groups (at most 2) + one column for everything else: no titles, item
+                boxes 3 per row. A box exists only while the dish has pending quantity.
                 Thin dividers separate the groups; every column scrolls on its own. */}
             {columns.length > 0 && (
                 <div className="grid flex-1 min-h-0" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`, gridTemplateRows: 'minmax(0, 1fr)' }}>
                     {columns.map((col, ci) => (
                         <section key={col.id} className={`min-h-0 overflow-y-auto px-1.5 ${ci > 0 ? 'border-l-2 border-gray-300' : ''}`}>
-                            {/* ~60px per box: two rows of two boxes (4 boxes) fit under the main boxes on a landscape phone */}
-                            <div className="grid grid-cols-2 gap-x-1.5 gap-y-2 pt-2 pb-0.5 content-start">
+                            {/* 3 boxes per row; ~70px tall, so two rows fit under the main boxes on a landscape phone */}
+                            <div className="grid grid-cols-3 gap-x-1.5 gap-y-2.5 pt-2.5 pb-0.5 content-start">
                                 {col.entries.map(entry => (
                                     <KdsItemBox
                                         key={entry.key}
