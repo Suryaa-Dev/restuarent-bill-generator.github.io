@@ -5,9 +5,10 @@ import { t } from '../../../i18n/translations';
 // overview of all tables with running totals
 // three status dots (top-right of a table box): red = unsent items, orange = sent / not served,
 // green = all served. Only the dot of the current status lights up, the others stay grey.
+// Border: grey normally, green once the whole bill is paid (isFullyPaid), grey again when unpaid.
 const STATUS_DOTS = [['red', 'bg-red-500'], ['orange', 'bg-orange-500'], ['green', 'bg-green-500']];
 
-const AllTablesGrid = ({ tables, bills, parcels, statuses, lockedTables = {}, onTableClick, lang }) => {
+const AllTablesGrid = ({ tables, bills, parcels, statuses, lockedTables = {}, isFullyPaid = () => false, onTableClick, lang }) => {
     const getTableTotal = (tableNum) => {
         const bill = bills[tableNum] || [];
         return bill.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -27,12 +28,19 @@ const AllTablesGrid = ({ tables, bills, parcels, statuses, lockedTables = {}, on
                     const total = getTableTotal(num);
                     const empty = isTableEmpty(num);
                     const locked = !!lockedTables[num]; // another device has this table's cart open
+                    const paid = !empty && isFullyPaid(num);
+
+                    const frame = paid
+                        ? 'bg-green-50 border-green-500 active:bg-green-100'
+                        : locked
+                            ? 'bg-gray-100 border-red-200'
+                            : 'bg-gray-50 border-gray-200 active:bg-gray-100';
 
                     return (
                         <button
                             key={num}
                             onClick={() => onTableClick(num)}
-                            className={`relative min-h-0 border-2 rounded-xl px-1 pt-4 pb-6 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 ${locked ? 'bg-gray-100 border-red-200 opacity-60' : 'bg-gray-50 border-gray-200 active:bg-gray-100'}`}
+                            className={`relative min-h-0 border-2 rounded-xl px-1 pt-4 pb-6 flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 ${frame} ${locked ? 'opacity-60' : ''}`}
                         >
                             {/* in use on another device */}
                             {locked && <Lock size={12} className="absolute top-1.5 left-1.5 text-red-500" aria-label="in use" />}

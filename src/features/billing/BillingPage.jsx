@@ -196,10 +196,16 @@ export default function BillingPage() {
         if (printed) closeDrawer();
     };
 
-    // Paid toggle (before Clear): the customer already paid, food may still be on its way
-    const togglePaid = (table, bill) => {
-        if (!table || !(perms.paid) || billTotal(bill) <= 0) return;
-        billsApi.setTablePaid(table, !billsApi.isTablePaid(table, bill));
+    // Paid: the staff member has confirmed (see CartDrawer / BillSection). Paid = the whole outstanding
+    // amount; Unpaid = reverse what was paid. Both keep the payment history.
+    const confirmPaid = (table, action) => {
+        if (!table || !perms.paid) return;
+        if (action === 'pay') billsApi.payAll(table);
+        else billsApi.reverseAll(table);
+    };
+    // manual correction of one dish's paid quantity (Payment details panel)
+    const adjustPaid = (table, key, qty) => {
+        if (table && perms.paid) billsApi.setPaidQty(table, key, qty);
     };
 
     const openQr = () => { if (allow(P.BILLING_SHOW_QR)) setShowQr(true); };
@@ -347,6 +353,9 @@ export default function BillingPage() {
     const drawerTable = viewingTableFromAllTables || selectedTable;
     const viewingBill = viewingTableFromAllTables ? bills[viewingTableFromAllTables] || [] : currentBill;
     const viewingTotal = billTotal(viewingBill);
+    // payment summaries of the bill on screen and of the cart drawer's table
+    const currentSummary = billsApi.paySummaryOf(selectedTable, currentBill);
+    const viewingSummary = billsApi.paySummaryOf(drawerTable, viewingBill);
 
     // ---- Kitchen System: per-table token data handed to the drawer / desktop bill panel ----
     const buildKitchenBundle = (table, bill) => {
@@ -422,6 +431,7 @@ export default function BillingPage() {
                             parcels={parcelBadges}
                             statuses={tableStatuses}
                             lockedTables={lockedTables}
+                            isFullyPaid={billsApi.isTableFullyPaid}
                             lang={lang}
                             selectedTable={selectedTable}
                             onSelectTable={pickTable}
@@ -450,8 +460,10 @@ export default function BillingPage() {
                             onShiftTable={() => { if (allow(P.BILLING_SHIFT_TABLE)) setShowShiftModal(true); }}
                             isParcel={!!(selectedTable && parcels[selectedTable])}
                             onToggleParcel={() => billActions.toggleParcel(selectedTable)}
-                            isPaid={!!selectedTable && billsApi.isTablePaid(selectedTable, currentBill)}
-                            onTogglePaid={() => togglePaid(selectedTable, currentBill)}
+                            branch={branch}
+                            paySummary={currentSummary}
+                            onConfirmPaid={(action) => confirmPaid(selectedTable, action)}
+                            onAdjustPaid={(key, qty) => adjustPaid(selectedTable, key, qty)}
                             kitchen={desktopKitchen}
                             onCustomizeLine={onCustomizeLine}
                             onAddUnit={billActions.addPlainUnit}
@@ -475,6 +487,7 @@ export default function BillingPage() {
                         bills={bills}
                         parcels={parcelBadges}
                         statuses={tableStatuses}
+                        isFullyPaid={billsApi.isTableFullyPaid}
                         onTableClick={handleAllTablesTableClick}
                         lang={lang}
                     />
@@ -513,8 +526,10 @@ export default function BillingPage() {
                     onShiftTable={() => { if (allow(P.BILLING_SHIFT_TABLE)) setShowShiftModal(true); }}
                     isParcel={!!parcels[drawerTable]}
                     onToggleParcel={() => billActions.toggleParcel(drawerTable)}
-                    isPaid={!!drawerTable && billsApi.isTablePaid(drawerTable, viewingBill)}
-                    onTogglePaid={() => togglePaid(drawerTable, viewingBill)}
+                    branch={branch}
+                    paySummary={viewingSummary}
+                    onConfirmPaid={(action) => confirmPaid(drawerTable, action)}
+                    onAdjustPaid={(key, qty) => adjustPaid(drawerTable, key, qty)}
                     kitchen={drawerKitchen}
                     onCustomizeLine={onCustomizeLine}
                     onAddUnit={billActions.addPlainUnit}

@@ -3,6 +3,7 @@ import {
     fetchActiveBills,
     findActiveBillId,
     insertActiveBill,
+    insertPaymentLog,
     updateActiveBillById,
     updateBillById,
 } from '../../../services/billsService';
@@ -10,6 +11,7 @@ import { subscribeToChanges } from '../../../services/realtime';
 import { createEchoFilter, createKeyedQueue, nextStamp } from '../../../shared/utils/syncQueue';
 import { lineKey } from '../../kitchens/utils/kitchenLogic';
 import { billTotal } from '../utils/billMath';
+import { allocatePaid, fullPaidMap, normalizePaid, paySummary } from '../utils/payment';
 
 /* The open bill of every table of a branch, kept in sync with the database and every other device.
 
@@ -20,7 +22,10 @@ import { billTotal } from '../utils/billMath';
 
    `billsRef` is an always-fresh mirror of `bills`. React state updates from rapid, back-to-back
    taps can still be "in flight" when the next tap fires, so every change goes through
-   commitBills() / setBillsNow(): they update the ref SYNCHRONOUSLY and then the screen. */
+   commitBills() / setBillsNow(): they update the ref SYNCHRONOUSLY and then the screen.
+
+   Payment: `paid` holds, per table, how many of each dish are paid: { tableNo: { dishKey: qty } }.
+   It is saved with the bill (bills.paid_items; bills.paid_amount = the amount paid so far). */
 export function useBills({ branch, tables }) {
     const [bills, setBills] = useState({});
     const billsRef = useRef({});
@@ -35,14 +40,11 @@ export function useBills({ branch, tables }) {
     const parcelsRef = useRef({});
     const setParcelsBoth = (next) => { parcelsRef.current = next; setParcels(next); };
 
-    // "Paid" toggle: { tableNo: amount paid } (bills.paid_amount; missing = not paid yet).
-    // The bill counts as paid while its total is not more than that amount, so dishes added
-    // after paying show it as unpaid again.
+    // Paid quantities per table: { tableNo: { dishKey: paid qty } }
     const [paid, setPaid] = useState({});
     const paidRef = useRef({});
     const setPaidBoth = (next) => { paidRef.current = next; setPaid(next); };
-    const paidColumnRef = useRef(true); // false when the database has no paid_amount column yet
-    const paidOf = (row) => (row && row.paid_amount != null ? Number(row.paid_amount) : undefined);
+    const paidColumnRef = useRef(true); // false when the database has no paid columns yet
 
     const [loading, setLoading] = useState(true);
     const [pendingSaves, setPendingSaves] = useState([]);   // saves that failed while offline
@@ -61,6 +63,16 @@ export function useBills({ branch, tables }) {
     const enqueueSave = (tableNumber, items, addToQueue = true) =>
         saveQueueRef.current.enqueue(String(tableNumber), { items, addToQueue });
 
+    /* ---------- payment helpers ---------- */
+
+    // the paid map of a bill row: item-wise when saved that way, else from the older single amount
+    const paidFromRow = (row) => {
+        if (!row) return {};
+        if (row.paid_items && typeof row.paid_items === 'object') return row.paid_items;
+        if (row.paid_amount != null) return allocatePaid(row.items, row.paid_amount);
+        return {};
+    };
+
     /* ---------- loading ---------- */
 
     const loadBills = async () => {
@@ -74,7 +86,7 @@ export function useBills({ branch, tables }) {
                 const tableBill = data.find(b => b.table_number === num);
                 loadedBills[num] = tableBill ? tableBill.items : [];
                 loadedParcels[num] = !!(tableBill && tableBill.is_parcel);
-                if (paidOf(tableBill) !== undefined) loadedPaid[num] = paidOf(tableBill);
+                loadedPaid[num] = paidFromRow(tableBill);
             });
             commitBills(loadedBills);
             setParcelsBoth(loadedParcels);
@@ -109,8 +121,9 @@ export function useBills({ branch, tables }) {
                     if (JSON.stringify(prev[num] || []) !== JSON.stringify(items)) { next[num] = items; changed = true; }
                     const isParcel = !!(row && row.is_parcel);
                     if (!!nextParcels[num] !== isParcel) { nextParcels[num] = isParcel; parcelsChanged = true; }
-                    if (nextPaid[num] !== paidOf(row)) {
-                        if (paidOf(row) === undefined) delete nextPaid[num]; else nextPaid[num] = paidOf(row);
+                    const rowPaid = paidFromRow(row);
+                    if (JSON.stringify(nextPaid[num] || {}) !== JSON.stringify(rowPaid)) {
+                        nextPaid[num] = rowPaid;
                         paidChanged = true;
                     }
                 });
@@ -125,7 +138,7 @@ export function useBills({ branch, tables }) {
 
     /* ---------- saving ---------- */
 
-    const isMissingPaidColumn = (e) => /paid_amount/.test(e?.message || '') && (e?.code === '42703' || e?.code === 'PGRST204' || /column|schema cache/i.test(e?.message || ''));
+    const isMissingPaidColumn = (e) => /paid_(items|amount)/.test(e?.message || '') && (e?.code === '42703' || e?.code === 'PGRST204' || /column|schema cache/i.test(e?.message || ''));
 
     saveBillRef.current = async (tableNumber, items) => {
         try {
@@ -141,11 +154,16 @@ export function useBills({ branch, tables }) {
                 updated_at: new Date().toISOString(),
                 version,
             };
-            if (paidColumnRef.current) payload.paid_amount = paidRef.current[tableNumber] ?? null;
+            if (paidColumnRef.current) {
+                // paid quantities never exceed what is on the bill now (a removed dish is unpaid)
+                const paidMap = normalizePaid(items, paidRef.current[tableNumber]);
+                payload.paid_items = paidMap;
+                payload.paid_amount = paySummary(items, paidMap).paid;
+            }
 
             await writeBill(tableNumber, payload);
         } catch (error) {
-            // database without the "paid" column yet (run supabase/08_paid_and_eta_learning.sql): save without it
+            // database without the paid columns yet (run supabase/08 and 10): save without them
             if (paidColumnRef.current && isMissingPaidColumn(error)) {
                 paidColumnRef.current = false;
                 return saveBillRef.current(tableNumber, items);
@@ -248,10 +266,11 @@ export function useBills({ branch, tables }) {
 
                 commitBills(prev => ({ ...prev, [table]: row.items || [] }));
                 setParcelsBoth({ ...parcelsRef.current, [table]: !!row.is_parcel });
-                if ('paid_amount' in row && paidRef.current[table] !== paidOf(row)) {
-                    const next = { ...paidRef.current };
-                    if (paidOf(row) === undefined) delete next[table]; else next[table] = paidOf(row);
-                    setPaidBoth(next);
+                if ('paid_items' in row || 'paid_amount' in row) {
+                    const nextMap = paidFromRow(row);
+                    if (JSON.stringify(paidRef.current[table] || {}) !== JSON.stringify(nextMap)) {
+                        setPaidBoth({ ...paidRef.current, [table]: nextMap });
+                    }
                 }
             },
         }], (status) => {
@@ -312,7 +331,7 @@ export function useBills({ branch, tables }) {
         await enqueueSave(table, bill);
     };
 
-    // the table's bill is closed / emptied: it is not "paid" any more
+    // the table's bill is closed / emptied: nothing is paid any more
     const clearPaid = (table) => {
         if (paidRef.current[table] === undefined) return;
         const next = { ...paidRef.current };
@@ -320,18 +339,70 @@ export function useBills({ branch, tables }) {
         setPaidBoth(next);
     };
 
-    // Paid toggle: remember the amount paid (or forget it) and save it with the bill
-    const setTablePaid = async (table, isPaid) => {
-        const next = { ...paidRef.current };
-        if (isPaid) next[table] = billTotal(billsRef.current[table] || []);
-        else delete next[table];
-        setPaidBoth(next);
-        await enqueueSave(table, billsRef.current[table] || []);
+    /* ---------- payment ---------- */
+
+    const setPaidFor = (table, map) => setPaidBoth({ ...paidRef.current, [table]: map });
+
+    // Summary of a table's bill: total, paid, remaining, lines (ordered / paid / remaining per dish)
+    const paySummaryOf = (table, bill) => paySummary(bill || billsRef.current[table] || [], paidRef.current[table] || {});
+
+    // the bill is paid in full right now (derived from the lines, so new dishes make it unpaid again)
+    const isTableFullyPaid = (table) => paySummaryOf(table).fullyPaid;
+
+    // Writes payment entries to the log. Never blocks or undoes the payment itself.
+    const recordPayment = async (table, entries) => {
+        if (entries.length === 0) return;
+        try {
+            const billId = billRowIdRef.current[table] || (await findActiveBillId(branch, table));
+            await insertPaymentLog(entries.map(e => ({ ...e, branch, table_number: table, bill_id: billId })));
+        } catch (err) {
+            console.error('Payment history not saved:', err);
+        }
     };
-    const isTablePaid = (table, bill) => {
-        const amount = paid[table];
-        const total = billTotal(bill || bills[table] || []);
-        return amount !== undefined && total > 0 && total <= amount;
+
+    // Paid (confirmed): the whole outstanding amount counts as paid
+    const payAll = async (table) => {
+        const items = billsRef.current[table] || [];
+        const before = paySummary(items, paidRef.current[table] || {});
+        if (before.remaining <= 0) return;
+        setPaidFor(table, fullPaidMap(items));
+        await enqueueSave(table, items);
+        await recordPayment(table, [{
+            kind: 'paid',
+            amount: before.remaining,
+            detail: { lines: before.lines.filter(l => l.remaining > 0).map(l => ({ name: l.name, portion: l.portion, qty: l.remaining })) },
+        }]);
+    };
+
+    // Unpaid (confirmed): everything paid so far is reversed; the history stays
+    const reverseAll = async (table) => {
+        const items = billsRef.current[table] || [];
+        const before = paySummary(items, paidRef.current[table] || {});
+        if (before.paid <= 0) return;
+        setPaidFor(table, {});
+        await enqueueSave(table, items);
+        await recordPayment(table, [{
+            kind: 'reversed',
+            amount: -before.paid,
+            detail: { lines: before.lines.filter(l => l.paid > 0).map(l => ({ name: l.name, portion: l.portion, qty: l.paid })) },
+        }]);
+    };
+
+    // Manual correction of one dish's paid quantity (partial payments, wrong marking)
+    const setPaidQty = async (table, key, qty) => {
+        const items = billsRef.current[table] || [];
+        const summary = paySummary(items, paidRef.current[table] || {});
+        const line = summary.lines.find(l => l.key === key);
+        if (!line) return;
+        const to = Math.min(Math.max(0, Math.round(Number(qty) || 0)), line.ordered);
+        if (to === line.paid) return;
+        setPaidFor(table, normalizePaid(items, { ...(paidRef.current[table] || {}), [key]: to }));
+        await enqueueSave(table, items);
+        await recordPayment(table, [{
+            kind: 'adjusted',
+            amount: (to - line.paid) * line.price,
+            detail: { name: line.name, portion: line.portion, from: line.paid, to, ordered: line.ordered },
+        }]);
     };
 
     // switching branch: forget everything that belongs to the old one
@@ -355,8 +426,11 @@ export function useBills({ branch, tables }) {
         paidRef,
         setPaidMap: setPaidBoth,
         clearPaid,
-        setTablePaid,
-        isTablePaid,
+        paySummaryOf,
+        isTableFullyPaid,
+        payAll,
+        reverseAll,
+        setPaidQty,
         loading,
         isOnline,
         enqueueSave,

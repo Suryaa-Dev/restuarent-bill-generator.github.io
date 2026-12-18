@@ -5,6 +5,7 @@ import { ts } from '../../../i18n/serveExtra';
 import ServiceTimeModal from './tokens/ServiceTimeModal';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
+import { tp } from '../../../i18n/paymentExtra';
 import { FULL_ACCESS } from '../utils/billingPermissions';
 import { useLongPress } from '../../../shared/hooks/useLongPress';
 import { mergeLines, pickPlusIndex, pickMinusIndex } from '../utils/customize';
@@ -12,15 +13,22 @@ import { computeSentQty } from '../../kitchens/utils/kitchenLogic';
 import TokensPanel from './tokens/TokensPanel';
 import EtaChip from './EtaChip';
 import { renderBillRows, SentNotice } from './BillRows';
+import PaymentPanel from './payment/PaymentPanel';
+import PaidConfirm from './payment/PaidConfirm';
+import { usePaidControls } from './payment/usePaidControls';
+
+const EMPTY_SUMMARY = { lines: [], total: 0, paid: 0, remaining: 0, fullyPaid: false };
 
 // Fixed bill panel on desktop: the same tools as the phone's cart drawer, laid out for a side panel.
 //   title · (i) service times · ready-time chip
-//   [Shift Table] [Parcel] [Tokens]       (no "Add more": the menu is already in the middle)
-//   bill lines / token cards
-//   total · [Paid] [Clear] [Print] [QR] · [Send Token]
+//   [Shift Table] [Parcel] [Tokens]   (no "Add more": the menu is already in the middle)
+//   bill lines / token cards / payment details
+//   total · paid/due · [Paid] [Clear] [Print] [QR] · [Send Token]
 // `perms` hides / disables what the logged-in user may not do.
-const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, isPaid, onTogglePaid, perms = FULL_ACCESS, lang }) => {
+// Paid: a tap asks for confirmation; a long press opens the Payment tab (see usePaidControls).
+const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, paySummary, onConfirmPaid, onAdjustPaid, perms = FULL_ACCESS, lang, branch }) => {
     const press = useLongPress();
+    const summary = paySummary || EMPTY_SUMMARY;
     const rows = mergeLines(currentBill);
     const sentNow = () => computeSentQty((kitchen?.tokens || []).filter(tk => tk.status === 'active'));
     const plusRow = (row) => {
@@ -28,10 +36,16 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
         if (i >= 0) onChangeQuantity(i, currentBill[i].qty + 1);
         else onAddUnit?.(row.idxs[0]);
     };
-    const [view, setView] = useState('bill'); // 'bill' | 'tokens' (Kitchen System mode only)
+    const [view, setView] = useState('bill'); // 'bill' | 'tokens' (Kitchen System mode) | 'payment'
     const [notice, setNotice] = useState(false);
     const [showTimes, setShowTimes] = useState(false); // service-time proof (Kitchen mode)
     const showTokens = !!kitchen && view === 'tokens';
+    const showPayment = !!perms.paid && view === 'payment';
+    const paidControls = usePaidControls({
+        summary,
+        onConfirm: (action) => onConfirmPaid?.(action),
+        onOpenPanel: () => { setNotice(false); setView('payment'); },
+    });
     const minus = async (idx, qty) => {
         const r = await onChangeQuantity(idx, qty);
         if (r === 'blocked' && kitchen) { setView('tokens'); setNotice(true); }
@@ -103,10 +117,20 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                 )}
             </div>
 
-            {/* scrollable bill items (or token cards) */}
+            {/* scrollable bill items (or token cards / payment details) */}
             <div className="bill-scroll-area mb-3 overflow-y-auto">
                 {showTokens && notice && <SentNotice lang={lang} />}
-                {showTokens ? (
+                {showPayment ? (
+                    <PaymentPanel
+                        branch={branch}
+                        table={selectedTable}
+                        summary={summary}
+                        canEdit={perms.paid}
+                        onAdjust={(key, qty) => onAdjustPaid?.(key, qty)}
+                        onBack={() => setView('bill')}
+                        lang={lang}
+                    />
+                ) : showTokens ? (
                     <TokensPanel
                         tokens={kitchen.tokens}
                         kitchens={kitchen.kitchens}
@@ -162,25 +186,42 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
 
             {/* total + actions pinned at bottom */}
             <div className="bill-buttons bg-white pt-2 pb-2 shadow-[0_-2px_8px_rgba(0,0,0,0.1)] sticky bottom-0 z-10">
-                {!showTokens && (
+                {!showTokens && !showPayment && (
                     <>
-                        <div className="bg-gray-800 text-white text-xl font-bold p-3 rounded-lg text-center mb-3">
+                        <div className="bg-gray-800 text-white text-xl font-bold p-3 rounded-lg text-center mb-1">
                             {t('total', lang)}: ₹{total}
                         </div>
+                        {summary.paid > 0 && (
+                            <p className="text-sm text-center font-semibold text-emerald-700 mb-2">
+                                {tp('paidDueLine', lang, { paid: `₹${summary.paid}`, due: `₹${summary.remaining}` })}
+                            </p>
+                        )}
+
+                        {paidControls.confirm && (
+                            <div className="mb-2">
+                                <PaidConfirm
+                                    action={paidControls.confirm}
+                                    summary={summary}
+                                    lang={lang}
+                                    onCancel={paidControls.cancelConfirm}
+                                    onConfirm={paidControls.confirmAction}
+                                />
+                            </div>
+                        )}
 
                         <div className={`flex ${kitchen ? 'gap-2' : 'gap-4'}`}>
-                            {perms.paid && onTogglePaid && (
+                            {perms.paid && onConfirmPaid && (
                             <button
-                                onClick={onTogglePaid}
+                                {...paidControls.paidButtonProps}
                                 disabled={total <= 0}
-                                aria-pressed={!!isPaid}
+                                aria-pressed={summary.fullyPaid}
                                 aria-label={ta('paidToggle', lang)}
                                 title={ta('paidToggle', lang)}
-                                className={`flex-1 basis-0 min-w-0 py-2 px-1 rounded-lg ring-2 ring-inset transition-all flex items-center justify-center disabled:opacity-40 ${isPaid
+                                className={`flex-1 basis-0 min-w-0 py-2 px-1 rounded-lg ring-2 ring-inset transition-all flex items-center justify-center select-none disabled:opacity-40 ${summary.fullyPaid
                                     ? 'bg-emerald-600 ring-emerald-600 text-white hover:bg-emerald-700'
                                     : 'bg-white ring-emerald-500 text-emerald-700 hover:bg-emerald-50'}`}
                             >
-                                <PaidIcon paid={isPaid} size={20} />
+                                <PaidIcon paid={summary.fullyPaid} size={20} />
                             </button>
                             )}
                             {perms.clear && (

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, ShoppingCart, Printer, Trash2, Plus, Minus, ArrowRightLeft, ListPlus, ShoppingBag, Send, ClipboardList, Info, QrCode } from 'lucide-react';
 import { t, translateItemName, translatePortion } from '../../../i18n/translations';
 import { ta } from '../../../i18n/adminExtra';
+import { tp } from '../../../i18n/paymentExtra';
 import { FULL_ACCESS } from '../utils/billingPermissions';
 import { ts } from '../../../i18n/serveExtra';
 import { useLongPress } from '../../../shared/hooks/useLongPress';
@@ -12,14 +13,24 @@ import EtaChip from './EtaChip';
 import ServiceTimeModal from './tokens/ServiceTimeModal';
 import { renderBillRows, SentNotice } from './BillRows';
 import PaidIcon from './PaidIcon';
+import PaymentPanel from './payment/PaymentPanel';
+import PaidConfirm from './payment/PaidConfirm';
+import { usePaidControls } from './payment/usePaidControls';
+
+const EMPTY_SUMMARY = { lines: [], total: 0, paid: 0, remaining: 0, fullyPaid: false };
 
 // bottom drawer for current table bill
 // `kitchen` is null in Normal mode (UI stays exactly as before). In Kitchen System mode it
 // carries the token data/handlers and adds: a 4th "Tokens" tab-switch button and a
 // [Paid] [Clear] [Print] [QR] [Send Token] footer (Paid / Clear / Print / QR share the row equally).
 // `perms` (see utils/billingPermissions.js) hides / disables what the logged-in user may not do.
-const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onClose, onQuickAdd, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, isPaid, onTogglePaid, perms = FULL_ACCESS, lang }) => {
+// Paid: a tap asks for confirmation; a long press opens the Payment tab (see usePaidControls).
+//   paySummary  — the bill's payment summary (total, paid, remaining, lines)
+//   onConfirmPaid('pay' | 'reverse') — after the staff member confirms
+//   onAdjustPaid(dishKey, paidQty)   — manual correction from the Payment panel
+const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onClose, onQuickAdd, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, paySummary, onConfirmPaid, onAdjustPaid, perms = FULL_ACCESS, lang, branch }) => {
     const press = useLongPress(); // long-press an item -> customise it
+    const summary = paySummary || EMPTY_SUMMARY;
     // One row per dish as always (customised portions are merged in); +/- map back to the stored lines
     const rows = mergeLines(currentBill);
     const sentNow = () => computeSentQty((kitchen?.tokens || []).filter(tk => tk.status === 'active'));
@@ -32,10 +43,16 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
         const i = pickMinusIndex(currentBill, row, sentNow());
         return minus(i, currentBill[i].qty - 1);
     };
-    const [view, setView] = useState('bill'); // 'bill' | 'tokens'
+    const [view, setView] = useState('bill'); // 'bill' | 'tokens' | 'payment'
     const [notice, setNotice] = useState(false);
     const [showTimes, setShowTimes] = useState(false); // service-time proof (Kitchen mode)
     const showTokens = !!kitchen && view === 'tokens';
+    const showPayment = !!perms.paid && view === 'payment';
+    const paidControls = usePaidControls({
+        summary,
+        onConfirm: (action) => onConfirmPaid?.(action),
+        onOpenPanel: () => { setNotice(false); setView('payment'); },
+    });
     // "−" on a line already sent to the kitchen is refused: jump to the tokens to cancel / update it
     const minus = async (idx, qty) => {
         const r = await onChangeQuantity(idx, qty);
@@ -69,9 +86,9 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                     </button>
                 </div>
 
-                {/* Action row: add more items / shift table / parcel / (kitchen mode) tokens.
+                {/* Action row: add more items / shift table / parcel / payment / (kitchen mode) tokens.
                     Parcel is a toggle: white while off, purple once this order is marked as a parcel.
-                    Tokens is a tab switch: it swaps the bill list for the token cards. */}
+                    Tokens is a tab switch. Payment details open by long-pressing the Paid button. */}
                 <div className="flex items-stretch gap-2 px-4 pb-3 border-b sticky top-[52px] bg-white z-10">
                     {perms.add && (
                     <button
@@ -128,7 +145,17 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
 
                 <div className="flex-1 overflow-y-auto p-4">
                     {showTokens && notice && <SentNotice lang={lang} />}
-                    {showTokens ? (
+                    {showPayment ? (
+                        <PaymentPanel
+                            branch={branch}
+                            table={selectedTable}
+                            summary={summary}
+                            canEdit={perms.paid}
+                            onAdjust={(key, qty) => onAdjustPaid?.(key, qty)}
+                            onBack={() => setView('bill')}
+                            lang={lang}
+                        />
+                    ) : showTokens ? (
                         <TokensPanel
                             tokens={kitchen.tokens}
                             kitchens={kitchen.kitchens}
@@ -193,28 +220,43 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                     )}
                 </div>
 
-                {!showTokens && (
+                {!showTokens && !showPayment && (
                     <div className="border-t p-4 space-y-3">
                         <div className="flex justify-between font-bold text-xl">
                             <span>{t('total', lang)}</span>
                             <span className="text-orange-600">₹{total}</span>
                         </div>
+                        {summary.paid > 0 && (
+                            <p className="text-sm text-right font-semibold text-emerald-700">
+                                {tp('paidDueLine', lang, { paid: `₹${summary.paid}`, due: `₹${summary.remaining}` })}
+                            </p>
+                        )}
+
+                        {paidControls.confirm && (
+                            <PaidConfirm
+                                action={paidControls.confirm}
+                                summary={summary}
+                                lang={lang}
+                                onCancel={paidControls.cancelConfirm}
+                                onConfirm={paidControls.confirmAction}
+                            />
+                        )}
 
                         {/* [Paid] [Clear] [Print] [QR] share the row equally; [Send Token] keeps its full label */}
                         <div className="flex gap-2">
-                            {/* Paid toggle: a bill icon (fits every phone); a tick on it = paid */}
-                            {perms.paid && onTogglePaid && (
+                            {/* Paid: a bill icon (fits every phone); a tick on it = fully paid. Tap = confirm, long press = details */}
+                            {perms.paid && onConfirmPaid && (
                             <button
-                                onClick={onTogglePaid}
+                                {...paidControls.paidButtonProps}
                                 disabled={total <= 0}
-                                aria-pressed={!!isPaid}
+                                aria-pressed={summary.fullyPaid}
                                 aria-label={ta('paidToggle', lang)}
                                 title={ta('paidToggle', lang)}
-                                className={`flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl shadow-md flex items-center justify-center ring-2 ring-inset transition-colors disabled:opacity-40 disabled:shadow-none ${isPaid
+                                className={`flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl shadow-md flex items-center justify-center ring-2 ring-inset transition-colors disabled:opacity-40 disabled:shadow-none select-none [-webkit-touch-callout:none] ${summary.fullyPaid
                                     ? 'bg-emerald-600 ring-emerald-600 text-white active:bg-emerald-700'
                                     : 'bg-white ring-emerald-500 text-emerald-700 active:bg-emerald-50'}`}
                             >
-                                <PaidIcon paid={isPaid} size={20} />
+                                <PaidIcon paid={summary.fullyPaid} size={20} />
                             </button>
                             )}
 

@@ -4,9 +4,10 @@ import { t } from '../../../i18n/translations';
 
 // same three status dots as the phone's All Tables screen (top-right): red = unsent items,
 // orange = sent / not served, green = all served. Only the current status lights up.
+// Border turns green once the whole bill is paid (isFullyPaid), and goes back to its colour when unpaid.
 const STATUS_DOTS = [['red', 'bg-red-500'], ['orange', 'bg-orange-500'], ['green', 'bg-green-500']];
 
-const DesktopTableGrid = ({ tables, bills, parcels, statuses, lockedTables = {}, selectedTable, onSelectTable, lang }) => {
+const DesktopTableGrid = ({ tables, bills, parcels, statuses, lockedTables = {}, isFullyPaid = () => false, selectedTable, onSelectTable, lang }) => {
     const getTotal = (tableNum) => {
         const bill = bills[tableNum] || [];
         return bill.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -20,18 +21,21 @@ const DesktopTableGrid = ({ tables, bills, parcels, statuses, lockedTables = {},
                     const total = getTotal(num);
                     const isSelected = selectedTable === num;
                     const locked = !!lockedTables[num]; // another device has this table's cart open
+                    const paid = total > 0 && isFullyPaid(num);
 
                     return (
                         <button
                             key={num}
                             onClick={() => onSelectTable(num)}
-                            className={`relative aspect-square rounded-xl border p-2 flex flex-col 
+                            className={`relative aspect-square rounded-xl border p-2 flex flex-col
                                 items-center justify-center transition-all duration-150 select-none
                                 ${isSelected
                                     ? 'bg-orange-500 text-white border-orange-500 shadow-lg scale-[1.04]'
-                                    : total > 0
-                                        ? 'bg-orange-50 text-gray-800 border-orange-200 shadow-sm hover:bg-orange-100'
-                                        : 'bg-gray-50 text-gray-500 border-gray-300 hover:bg-gray-300 shadow-sm'
+                                    : paid
+                                        ? 'bg-green-50 text-gray-800 border-green-500 shadow-sm hover:bg-green-100'
+                                        : total > 0
+                                            ? 'bg-orange-50 text-gray-800 border-orange-200 shadow-sm hover:bg-orange-100'
+                                            : 'bg-gray-50 text-gray-500 border-gray-300 hover:bg-gray-300 shadow-sm'
                                 }
                             `}
                         >

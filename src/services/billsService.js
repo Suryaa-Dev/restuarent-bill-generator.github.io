@@ -85,4 +85,20 @@ export async function fetchItemFrequency(branch, days = 30) {
     }
 }
 
+// ---- Payment details (append-only log, see supabase/10_payment_details.sql) ----
+export async function insertPaymentLog(rows) {
+    await run(supabase.from('bill_payment_log').insert(rows));
+}
 
+// Newest first. Only the open bill of this table: its history ends with the bill.
+export async function fetchPaymentLog(branch, table) {
+    const billId = await findActiveBillId(branch, table);
+    if (!billId) return [];
+    const data = await run(supabase
+        .from('bill_payment_log')
+        .select('*')
+        .eq('bill_id', billId)
+        .order('created_at', { ascending: false })
+        .limit(200));
+    return data || [];
+}
