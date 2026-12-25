@@ -11,7 +11,8 @@ import { normalizeBatchWeights } from './batchWeights';
      - avgWait    average waiting time of those tables / orders
      - maxWait    waiting time of the oldest one
      - urgency    any order already yellow / orange / red on the kitchen timer
-   (weights: utils/batchWeights.js). The chef cooks from the top of the list and checks the
+   (weights: utils/batchWeights.js). Orange and red dishes always come before green and yellow ones:
+   red first, then orange, and the longest waiting first within each colour. The chef cooks from the top of the list and checks the
    quantities on the All tab.
    ===================================================================== */
 
@@ -40,10 +41,11 @@ export function buildRecommendations({ tokens, kitchenId, now, weights, timer })
         const uid = unitIdOf(l.token.tableNumber, l.token.isParcel);
         let u = g.units.get(uid);
         if (!u) {
-            u = { id: uid, tableNumber: l.token.tableNumber, isParcel: !!l.token.isParcel, qty: 0, since: Infinity };
+            u = { id: uid, tableNumber: l.token.tableNumber, isParcel: !!l.token.isParcel, qty: 0, portions: {}, since: Infinity };
             g.units.set(uid, u);
         }
         u.qty += free;
+        u.portions[l.item.portion || ''] = (u.portions[l.item.portion || ''] || 0) + free;
         u.since = Math.min(u.since, l.enteredAt);
     });
 
@@ -74,9 +76,14 @@ export function buildRecommendations({ tokens, kitchenId, now, weights, timer })
             + w.urgency * x.urgency;
     });
 
-    // 5. deterministic order: score, then longest wait, more tables, more plates, name
+    // 5. deterministic order. Orange / red dishes jump the queue (red first, then longest wait);
+    //    green / yellow ones (priority 0) are ordered by score, then longest wait, more tables,
+    //    more plates, name
+    const priority = (x) => (x.urgency >= LEVEL.orange ? x.urgency : 0);
     list.sort((a, b) =>
-        b.score - a.score
+        priority(b) - priority(a)
+        || (priority(a) > 0 ? b.maxWait - a.maxWait : 0)
+        || b.score - a.score
         || b.maxWait - a.maxWait
         || b.coverage - a.coverage
         || b.qty - a.qty
