@@ -39,7 +39,10 @@ function QtyByPortion({ portions, qty, lang }) {
     );
 }
 
-// who the plates are for: T3 ×3 · T2 ×2 · T5 · Parcel ×1 — each coloured by how long THAT order has waited
+// one table's plates by portion, e.g. 1H + 2F (plain ×3 when the dish has no portion name)
+const unitQty = (u, lang) => portionTags(u.portions, lang).map(x => (x.tag ? `${x.n}${x.tag}` : `×${x.n}`)).join(' + ');
+
+// who the plates are for: T3 1H + 2F · T2 2F · T5 · Parcel 1H — each coloured by how long THAT order has waited
 function Units({ units, now, timer, lang }) {
     return (
         <div className="flex flex-wrap gap-1.5 mt-2.5">
@@ -48,7 +51,7 @@ function Units({ units, now, timer, lang }) {
                 return (
                     <span key={u.id} className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-sm font-semibold tabular-nums ${u.isParcel ? 'bg-purple-50 border-purple-200 text-purple-800' : 'bg-gray-50 border-gray-200 text-gray-800'}`}>
                         <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${DOT[c]}`} />
-                        {unitLabel(u, lang)} <span className="text-gray-500 font-bold">×{u.qty}</span>
+                        {unitLabel(u, lang)} <span className="text-gray-500 font-bold">{unitQty(u, lang)}</span>
                     </span>
                 );
             })}
