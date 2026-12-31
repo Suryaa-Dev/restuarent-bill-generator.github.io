@@ -362,7 +362,7 @@ function ServeManagementTabInner({ tokens, tables, kitchens, onServe, lang }) {
                     const dineBoxes = itemBoxes.filter(b => !b.parcel);
                     const parcelBoxes = itemBoxes.filter(b => b.parcel);
                     const grid = (list) => (
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-3 md:grid-cols-4 gap-3">
                             {list.map(b => (
                                 <button
                                     key={`${b.table}-${b.parcel}`}
