@@ -1,9 +1,9 @@
 import React from 'react';
-import { ShoppingCart, Settings, ShoppingBag } from 'lucide-react';
+import { ShoppingCart, Settings, ShoppingBag, HandPlatter } from 'lucide-react';
 import { t } from '../../../i18n/translations';
 
 // top bar with title + cart (mobile) / settings (all tables)
-const BillingHeader = ({ onCartClick, cartItemCount, currentTab, onSettingsClick, parcelOn, onParcelClick, lang }) => (
+const BillingHeader = ({ onCartClick, cartItemCount, currentTab, onSettingsClick, parcelOn, onParcelClick, showServeButton, serveOpen, onServeClick, lang }) => (
     <header className="sticky top-0 z-50 bg-orange-500 text-white py-3 px-4 shadow-lg">
         <div className="flex justify-between items-center">
             <h1 className="text-lg md:text-2xl font-bold">{t('appName', lang)}</h1>
@@ -30,6 +30,17 @@ const BillingHeader = ({ onCartClick, cartItemCount, currentTab, onSettingsClick
                                 {cartItemCount}
                             </span>
                         )}
+                    </button>
+                )}
+
+                {showServeButton && (
+                    // desktop only (phones use the Serve tab in the bottom bar); click again to go back to billing
+                    <button
+                        onClick={onServeClick}
+                        aria-pressed={serveOpen}
+                        className={`hidden md:inline-flex items-center gap-2 px-4 py-2 rounded-full font-bold ${serveOpen ? 'bg-white text-orange-600' : 'bg-orange-600'}`}
+                    >
+                        <HandPlatter size={22} /> {t('serve', lang)}
                     </button>
                 )}
 
