@@ -20,10 +20,10 @@ import { usePaidControls } from './payment/usePaidControls';
 const EMPTY_SUMMARY = { lines: [], total: 0, paid: 0, remaining: 0, fullyPaid: false };
 
 // Fixed bill panel on desktop: the same tools as the phone's cart drawer, laid out for a side panel.
-//   title · (i) service times · ready-time chip
+//   table number · (i) service times · QR · ready-time chip
 //   [Shift Table] [Parcel] [Tokens]   (no "Add more": the menu is already in the middle)
 //   bill lines / token cards / payment details
-//   total · paid/due · [Paid] [Clear] [Print] [QR] · [Send Token]
+//   total · paid/due · [Paid] [Clear] [Print] · [Send Token]
 // `perms` hides / disables what the logged-in user may not do.
 // Paid: a tap asks for confirmation; a long press opens the Payment tab (see usePaidControls).
 const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, paySummary, onConfirmPaid, onAdjustPaid, perms = FULL_ACCESS, lang, branch }) => {
@@ -56,8 +56,8 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
         <div className="hidden md:flex w-[25%] bg-white p-4 flex-col border-l border-gray-400 bill-section-fixed">
 
             {/* current table info */}
-            <h3 className="text-center text-xl font-bold text-gray-700 mb-3 flex items-center justify-center gap-2 flex-wrap">
-                {selectedTable ? `${t('billFor', lang)} ${selectedTable}` : t('billSelectTable', lang)}
+            <h3 className="text-lg lg:text-xl font-bold text-gray-700 mb-3 flex items-center justify-start gap-1.5 flex-wrap">
+                {selectedTable ? `${t('tableLabel', lang)} ${selectedTable}` : t('billSelectTable', lang).replace(/^[^-]*-\s*/, '')}
                 {kitchen && selectedTable && (
                     <button
                         onClick={() => setShowTimes(true)}
@@ -66,6 +66,18 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                         className="p-1.5 rounded-full bg-blue-50 text-blue-600 hover:bg-blue-100"
                     >
                         <Info size={17} />
+                    </button>
+                )}
+                {/* UPI QR for the current bill amount: plain icon beside the table number */}
+                {perms.qr && (
+                    <button
+                        onClick={onShowQr}
+                        disabled={total <= 0}
+                        title={ta('showQr', lang)}
+                        aria-label={ta('showQr', lang)}
+                        className="p-1 text-gray-800 disabled:opacity-30"
+                    >
+                        <QrCode size={22} />
                     </button>
                 )}
                 {kitchen && <EtaChip eta={kitchen.eta} lang={lang} />}
@@ -141,40 +153,40 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                     />
                 ) : renderBillRows(rows, kitchen, lang, (item, idx, num) => {
                     return (
-                        <div key={idx} className="flex justify-between items-center py-2 border-b border-gray-300">
+                        <div key={idx} className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 py-2 border-b border-gray-300">
                             <span
-                                className={`flex-1 text-gray-800 ${onCustomizeLine ? 'select-none' : ''}`}
+                                className={`flex-1 min-w-[6.5rem] text-gray-800 ${onCustomizeLine ? 'select-none' : ''}`}
                                 {...(onCustomizeLine ? press(() => onCustomizeLine(item.idxs[0])) : {})}
                             >
                                 <span className="text-gray-400 mr-1">{num}.</span>
-                                {translateItemName(item.name, lang)} ({translatePortion(item.portion, lang)})
+                                {translateItemName(item.name, lang)}
                                 <span className="block text-xs text-orange-600 font-medium">
-                                    ₹{item.price} {t('each', lang)}
+                                    {item.portion ? `${translatePortion(item.portion, lang)} - ` : ''}₹{item.price}
                                 </span>
                             </span>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-1 ml-auto">
                                 <button
                                     onClick={() => { const i = pickMinusIndex(currentBill, item, sentNow()); minus(i, currentBill[i].qty - 1); }}
                                     disabled={!perms.reduce}
-                                    className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center hover:bg-gray-300 disabled:opacity-30"
+                                    className="w-7 h-7 shrink-0 rounded-full bg-gray-200 flex items-center justify-center hover:bg-gray-300 disabled:opacity-30"
                                 >
                                     <Minus size={14} />
                                 </button>
 
-                                <span className="w-6 text-center font-bold">
+                                <span className="min-w-[1.25rem] text-center font-bold">
                                     {item.qty}
                                 </span>
 
                                 <button
                                     onClick={() => plusRow(item)}
                                     disabled={!perms.add}
-                                    className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center hover:bg-orange-600 disabled:opacity-30"
+                                    className="w-7 h-7 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center hover:bg-orange-600 disabled:opacity-30"
                                 >
                                     <Plus size={14} />
                                 </button>
 
-                                <span className="min-w-15 text-right font-bold text-gray-800">
+                                <span className="min-w-[3.25rem] text-right font-bold text-gray-800">
                                     ₹{item.price * item.qty}
                                 </span>
                             </div>
@@ -240,22 +252,9 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                                 {ta('printShort', lang)}
                             </button>
                             )}
-                            {/* UPI QR for the current bill amount: icon only */}
-                            {perms.qr && (
-                            <button
-                                onClick={onShowQr}
-                                disabled={total <= 0}
-                                title={ta('showQr', lang)}
-                                aria-label={ta('showQr', lang)}
-                                className="flex-1 basis-0 min-w-0 bg-blue-600 text-white py-2 px-1 rounded-lg font-semibold hover:bg-blue-700 transition-all flex items-center justify-center disabled:opacity-40"
-                            >
-                                <QrCode size={18} />
-                            </button>
-                            )}
-
                         </div>
 
-                        {/* the side panel is narrow: Send Token gets its own row under [Paid][Clear][Print][QR] */}
+                        {/* the side panel is narrow: Send Token gets its own row under [Paid][Clear][Print] */}
                         {kitchen && perms.send && (
                                 <button
                                     onClick={kitchen.onSend}
