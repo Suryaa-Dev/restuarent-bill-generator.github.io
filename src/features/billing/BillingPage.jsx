@@ -119,7 +119,10 @@ export default function BillingPage() {
         mq.addEventListener?.('change', onChange);
         return () => mq.removeEventListener?.('change', onChange);
     }, []);
-    const shownTab = isDesktop && canBill ? 'home' : activeTab;
+    // ...except when the Serve button in the title bar is on (kept apart from the phone's activeTab)
+    const [desktopServe, setDesktopServe] = useState(false);
+    const desktopTab = desktopServe && canServeTab ? 'serve' : 'home';
+    const shownTab = isDesktop && canBill ? desktopTab : activeTab;
 
     // ---- data ----
     const billsApi = useBills({ branch, tables });
@@ -164,8 +167,7 @@ export default function BillingPage() {
         branch, lang, kitchenMode, selectedTable, viewingTable: viewingTableFromAllTables, modifiers,
         bills: billsApi, kitchen: kitchenApi, allow, refreshItemFrequency,
         onRequireTable: () => setShowTableModal(true),
-        onClosed: closeDrawer,
-        onShiftStarted: () => setShowShiftModal(false),
+        onClosed: closeDrawer,        onShiftStarted: () => setShowShiftModal(false),
         onTableMoved: (sourceTable, destTable) => {
             if (viewingTableFromAllTables === sourceTable) setViewingTableFromAllTables(destTable);
             if (selectedTable === sourceTable) {
@@ -335,7 +337,7 @@ export default function BillingPage() {
     }, [parcels, bills, kitchenMode]);
 
     // status dots on the Tables tab (Kitchen mode only — Normal mode has no tokens to track)
-    const tableStatuses = useMemo(() => {
+        const tableStatuses = useMemo(() => {
         if (!kitchenMode) return null;
         const out = {};
         tables.forEach(n => {
@@ -407,6 +409,9 @@ export default function BillingPage() {
                 onSettingsClick={() => setPanel('settings')}
                 parcelOn={!!(selectedTable && parcels[selectedTable])}
                 onParcelClick={() => (selectedTable ? billActions.toggleParcel(selectedTable) : setShowTableModal(true))}
+                showServeButton={canBill && canServeTab}
+                serveOpen={shownTab === 'serve'}
+                onServeClick={() => setDesktopServe(open => !open)}
                 lang={lang}
             />
 
@@ -472,14 +477,17 @@ export default function BillingPage() {
                         />
                     </>
                 ) : shownTab === 'serve' ? (
-                    <ServeManagementTab
-                        tokens={tokens}
-                        tables={tables}
-                        categories={categories}
-                        kitchens={kitchens}
-                        onServe={tokenActions.toggleServed}
-                        lang={lang}
-                    />
+                    // centred column on wide screens so the table boxes don't stretch
+                    <div className="flex flex-1 min-w-0 w-full md:max-w-3xl md:mx-auto">
+                        <ServeManagementTab
+                            tokens={tokens}
+                            tables={tables}
+                            categories={categories}
+                            kitchens={kitchens}
+                            onServe={tokenActions.toggleServed}
+                            lang={lang}
+                        />
+                    </div>
                 ) : (
                     <AllTablesGrid
                         lockedTables={lockedTables}
@@ -498,8 +506,7 @@ export default function BillingPage() {
 
             {showTableModal && (
                 <TableSelectorModal
-                    tables={tables}
-                    selectedTable={selectedTable}
+                    tables={tables}                    selectedTable={selectedTable}
                     onSelectTable={pickTable}
                     onClose={() => setShowTableModal(false)}
                     lang={lang}
