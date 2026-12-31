@@ -22,7 +22,7 @@ const EMPTY_SUMMARY = { lines: [], total: 0, paid: 0, remaining: 0, fullyPaid: f
 // bottom drawer for current table bill
 // `kitchen` is null in Normal mode (UI stays exactly as before). In Kitchen System mode it
 // carries the token data/handlers and adds: a 4th "Tokens" tab-switch button and a
-// [Paid] [Clear] [Print] [QR] [Send Token] footer (Paid / Clear / Print / QR share the row equally).
+// [Paid] [Clear] [Print] [Send Token] footer (Paid / Clear / Print share the row equally).
 // `perms` (see utils/billingPermissions.js) hides / disables what the logged-in user may not do.
 // Paid: a tap asks for confirmation; a long press opens the Payment tab (see usePaidControls).
 //   paySummary  — the bill's payment summary (total, paid, remaining, lines)
@@ -77,6 +77,18 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                                 className="p-1.5 rounded-full bg-blue-50 text-blue-600 active:bg-blue-100 shrink-0"
                             >
                                 <Info size={18} />
+                            </button>
+                        )}
+                        {/* UPI QR for the current bill amount: plain icon beside the table number */}
+                        {perms.qr && (
+                            <button
+                                onClick={onShowQr}
+                                disabled={total <= 0}
+                                aria-label={ta('showQr', lang)}
+                                title={ta('showQr', lang)}
+                                className="p-1.5 text-gray-800 shrink-0 disabled:opacity-30"
+                            >
+                                <QrCode size={22} />
                             </button>
                         )}
                         {kitchen && <EtaChip eta={kitchen.eta} lang={lang} />}
@@ -242,7 +254,7 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                             />
                         )}
 
-                        {/* [Paid] [Clear] [Print] [QR] share the row equally; [Send Token] keeps its full label */}
+                        {/* [Paid] [Clear] [Print] share the row equally; [Send Token] keeps its full label */}
                         <div className="flex gap-2">
                             {/* Paid: a bill icon (fits every phone); a tick on it = fully paid. Tap = confirm, long press = details */}
                             {perms.paid && onConfirmPaid && (
@@ -286,21 +298,6 @@ const CartDrawer = ({ selectedTable, currentBill, total, onChangeQuantity, onPri
                             </button>
                             )}
 
-                            {/* UPI QR for the current bill amount: icon only */}
-                            {perms.qr && (
-                            <button
-                                onClick={onShowQr}
-                                disabled={total <= 0}
-                                aria-label={ta('showQr', lang)}
-                                title={ta('showQr', lang)}
-                                className="flex-1 basis-0 min-w-0 py-3 px-1 rounded-xl font-bold text-sm
-               bg-blue-600 text-white
-               active:bg-blue-700
-               shadow-md flex items-center justify-center disabled:opacity-40 disabled:shadow-none"
-                            >
-                                <QrCode size={20} className="shrink-0" />
-                            </button>
-                            )}
                             {kitchen && perms.send && (
                                 <button
                                     onClick={kitchen.onSend}
