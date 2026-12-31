@@ -28,6 +28,8 @@ const EMPTY_SUMMARY = { lines: [], total: 0, paid: 0, remaining: 0, fullyPaid: f
 // Paid: a tap asks for confirmation; a long press opens the Payment tab (see usePaidControls).
 const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPrintBill, onClearBill, onShowQr, onShiftTable, isParcel, onToggleParcel, kitchen, onCustomizeLine, onAddUnit, paySummary, onConfirmPaid, onAdjustPaid, perms = FULL_ACCESS, lang, branch }) => {
     const press = useLongPress();
+    // iPad / tablet = touch screen (this panel only shows from tablet width up)
+    const isTablet = window.matchMedia?.('(pointer: coarse)').matches;
     const summary = paySummary || EMPTY_SUMMARY;
     const rows = mergeLines(currentBill);
     const sentNow = () => computeSentQty((kitchen?.tokens || []).filter(tk => tk.status === 'active'));
@@ -152,45 +154,71 @@ const BillSection = ({ selectedTable, currentBill, total, onChangeQuantity, onPr
                         onUpdate={kitchen.onUpdate}
                     />
                 ) : renderBillRows(rows, kitchen, lang, (item, idx, num) => {
+                    const minusButtonsAndQty = (
+                        <div className="flex items-center gap-1 shrink-0">
+                            <button
+                                onClick={() => { const i = pickMinusIndex(currentBill, item, sentNow()); minus(i, currentBill[i].qty - 1); }}
+                                disabled={!perms.reduce}
+                                className="w-7 h-7 shrink-0 rounded-full bg-gray-200 flex items-center justify-center hover:bg-gray-300 disabled:opacity-30"
+                            >
+                                <Minus size={14} />
+                            </button>
+
+                            <span className="min-w-[1.25rem] text-center font-bold">
+                                {item.qty}
+                            </span>
+
+                            <button
+                                onClick={() => plusRow(item)}
+                                disabled={!perms.add}
+                                className="w-7 h-7 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center hover:bg-orange-600 disabled:opacity-30"
+                            >
+                                <Plus size={14} />
+                            </button>
+                        </div>
+                    );
+                    const amount = (
+                        <span className="min-w-[3.25rem] text-right font-bold text-gray-800">
+                            ₹{item.price * item.qty}
+                        </span>
+                    );
+                    const rate = `${item.portion ? `${translatePortion(item.portion, lang)} - ` : ''}₹${item.price}`;
+                    const longPress = onCustomizeLine ? press(() => onCustomizeLine(item.idxs[0])) : {};
+                    const name = (
+                        <>
+                            <span className="text-gray-400 mr-1">{num}.</span>
+                            {translateItemName(item.name, lang)}
+                        </>
+                    );
+
+                    // tablet: [Sr. name ........ - qty +] / [portion - rate ........ amount]
+                    if (isTablet) return (
+                        <div key={idx} className="py-2 border-b border-gray-300">
+                            <div className="flex justify-between items-center gap-2">
+                                <span className={`flex-1 min-w-0 break-words text-gray-800 ${onCustomizeLine ? 'select-none [-webkit-touch-callout:none]' : ''}`} {...longPress}>
+                                    {name}
+                                </span>
+                                {minusButtonsAndQty}
+                            </div>
+                            <div className="flex justify-between items-center gap-2 mt-1">
+                                <span className="text-xs text-orange-600 font-medium">{rate}</span>
+                                {amount}
+                            </div>
+                        </div>
+                    );
+
+                    // desktop: unchanged
                     return (
                         <div key={idx} className="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 py-2 border-b border-gray-300">
-                            <span
-                                className={`flex-1 min-w-[6.5rem] text-gray-800 ${onCustomizeLine ? 'select-none' : ''}`}
-                                {...(onCustomizeLine ? press(() => onCustomizeLine(item.idxs[0])) : {})}
-                            >
-                                <span className="text-gray-400 mr-1">{num}.</span>
-                                {translateItemName(item.name, lang)}
-                                <span className="block text-xs text-orange-600 font-medium">
-                                    {item.portion ? `${translatePortion(item.portion, lang)} - ` : ''}₹{item.price}
-                                </span>
+                            <span className={`flex-1 min-w-[6.5rem] text-gray-800 ${onCustomizeLine ? 'select-none' : ''}`} {...longPress}>
+                                {name}
+                                <span className="block text-xs text-orange-600 font-medium">{rate}</span>
                             </span>
 
                             <div className="flex items-center gap-1 ml-auto">
-                                <button
-                                    onClick={() => { const i = pickMinusIndex(currentBill, item, sentNow()); minus(i, currentBill[i].qty - 1); }}
-                                    disabled={!perms.reduce}
-                                    className="w-7 h-7 shrink-0 rounded-full bg-gray-200 flex items-center justify-center hover:bg-gray-300 disabled:opacity-30"
-                                >
-                                    <Minus size={14} />
-                                </button>
-
-                                <span className="min-w-[1.25rem] text-center font-bold">
-                                    {item.qty}
-                                </span>
-
-                                <button
-                                    onClick={() => plusRow(item)}
-                                    disabled={!perms.add}
-                                    className="w-7 h-7 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center hover:bg-orange-600 disabled:opacity-30"
-                                >
-                                    <Plus size={14} />
-                                </button>
-
-                                <span className="min-w-[3.25rem] text-right font-bold text-gray-800">
-                                    ₹{item.price * item.qty}
-                                </span>
+                                {minusButtonsAndQty}
+                                {amount}
                             </div>
-
                         </div>
                     );
                 })}
