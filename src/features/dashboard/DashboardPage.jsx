@@ -18,6 +18,7 @@ import CustomerInsightsTab from './components/CustomerInsightsTab';
 import ParcelTab from './components/ParcelTab';
 import ReportsTab from './components/ReportsTab';
 import ServiceTimingTab from './components/ServiceTimingTab';
+import ActiveDaysStrip from './components/ActiveDaysStrip';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: '📊' },
@@ -275,6 +276,9 @@ export default function DashboardPage() {
           </nav>
         </div>
       </header>
+
+      {/* days the shop was open (had at least one bill), below the tabs; own custom range */}
+      <ActiveDaysStrip branch={selectedBranch} refreshKey={lastRefresh} />
 
       {selectedBranch === 'all' && !loading && bills.length > 0 && (
         <div className="max-w-7xl mx-auto px-4 mt-6">
