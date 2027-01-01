@@ -1,100 +1,104 @@
-import React, { useEffect, useState } from 'react';
-import { CalendarCheck } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useDt } from '../../../i18n/dashExtra';
 import { fetchCompletedBills } from '../../../services/reportsService';
-import { resolveRange, toISTParts, todayISTKey } from '../../../shared/utils/time';
+import { addDaysToKey, resolveRange, toISTParts, todayISTKey } from '../../../shared/utils/time';
 
-/* A day counts as "active" when more than 10 bills were completed on it (IST calendar day).
-   For "All Branches" the bills of every branch are counted together for that day.
-   Two counts: the last 30 days (fixed), and a custom range chosen right here. */
+/* Active days strip (hidden for Today and Yesterday).
+   A day is active when 10 or more bills were completed on it (IST calendar day).
+   Shows N/7 and N/30 (last 7 / 30 days), and N/Total for the custom range when the
+   dashboard's date filter is set to Custom Range. "More" shows the rule and how many
+   days in the window had fewer than 10 bills (days with no bills included). */
 
+const MIN_BILLS_ACTIVE = 10;
 const COLUMNS = 'completed_at';
-const MIN_BILLS_PER_ACTIVE_DAY = 10; // active = more than this many bills
 
-// IST days with more than MIN_BILLS_PER_ACTIVE_DAY completed bills
-function countActiveDays(rows) {
-    const billsPerDay = new Map();
+// bills per IST day: Map(dateKey -> count)
+function countPerDay(rows) {
+    const perDay = new Map();
     rows.forEach((r) => {
         const key = toISTParts(r.completed_at).dateKey;
-        billsPerDay.set(key, (billsPerDay.get(key) || 0) + 1);
+        perDay.set(key, (perDay.get(key) || 0) + 1);
     });
-    let active = 0;
-    billsPerDay.forEach((count) => { if (count > MIN_BILLS_PER_ACTIVE_DAY) active += 1; });
-    return active;
+    return perDay;
 }
 
-const pct = (active, total) => (total > 0 ? Math.round((active / total) * 100) : 0);
+// active days between startKey and endKey (inclusive), out of `total` days
+function windowStats(perDay, startKey, endKey, total) {
+    let active = 0;
+    for (let k = startKey; k <= endKey; k = addDaysToKey(k, 1)) {
+        if ((perDay.get(k) || 0) >= MIN_BILLS_ACTIVE) active += 1;
+    }
+    return { active, total };
+}
 
-export default function ActiveDaysStrip({ branch, refreshKey }) {
+export default function ActiveDaysStrip({ branch, refreshKey, dateRange, range, bills, loading }) {
     const L = useDt();
-    const thisMonthStart = `${todayISTKey().slice(0, 8)}01`;
-    const [from, setFrom] = useState(thisMonthStart);
-    const [to, setTo] = useState(todayISTKey());
-    const [stats, setStats] = useState({ last30: null, custom: null });
-    const [failed, setFailed] = useState(false);
+    const [open, setOpen] = useState(false);
+    const [perDay30, setPerDay30] = useState(null); // bills per day, last 30 days
+    const hidden = dateRange === 'today' || dateRange === 'yesterday';
 
     useEffect(() => {
+        if (hidden) return undefined;
         let alive = true;
-        // the 30-day window and today are recomputed on each refresh (so a new day is picked up)
-        const last30 = resolveRange('last30days');
-        const custom = resolveRange('custom', from, to);
-        const jobs = [['last30', last30], ['custom', custom]].map(async ([key, r]) => {
-            if (!r) return [key, null];
-            const rows = await fetchCompletedBills({ range: r, branch, columns: COLUMNS });
-            return [key, { active: countActiveDays(rows), total: r.days }];
-        });
-        setFailed(false);
-        Promise.all(jobs)
-            .then((entries) => { if (alive) setStats(Object.fromEntries(entries)); })
-            .catch((err) => { console.error('Active days not loaded:', err); if (alive) setFailed(true); });
+        fetchCompletedBills({ range: resolveRange('last30days'), branch, columns: COLUMNS })
+            .then((rows) => { if (alive) setPerDay30(countPerDay(rows)); })
+            .catch((err) => { console.error('Active days not loaded:', err); });
         return () => { alive = false; };
-    }, [branch, refreshKey, from, to]);
+    }, [branch, refreshKey, hidden]);
 
-    const renderCount = (s) => {
-        if (!s) return <span className="text-gray-400">…</span>;
-        return (
-            <>
-                <span className="text-lg font-bold text-orange-600">{s.active}<span className="text-gray-400 font-semibold"> / {s.total}</span></span>
-                <span className="text-xs text-gray-500 ml-2">
-                    {L('{pct}% open · {closed} closed', { pct: pct(s.active, s.total), closed: s.total - s.active })}
-                </span>
-            </>
-        );
-    };
+    const stats = useMemo(() => {
+        if (!perDay30) return null;
+        const today = todayISTKey();
+        const custom = dateRange === 'custom' && range && !loading
+            ? windowStats(countPerDay(bills), range.startKey, range.endKey, range.days)
+            : null;
+        return {
+            s7: windowStats(perDay30, addDaysToKey(today, -6), today, 7),
+            s30: windowStats(perDay30, addDaysToKey(today, -29), today, 30),
+            custom,
+        };
+    }, [perDay30, bills, dateRange, range, loading]);
+
+    if (hidden) return null;
+
+    const fmt = (s) => (s ? `${s.active}/${s.total}` : '…');
+    // "fewer than 10 bills" days in the window the More text describes (custom range if chosen)
+    const detail = stats ? (stats.custom || stats.s30) : null;
 
     return (
         <div className="max-w-7xl mx-auto px-4 mt-4">
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-                <div className="flex items-center gap-2 text-sm">
-                    <CalendarCheck size={16} className="text-orange-500 shrink-0" />
-                    <span className="font-semibold text-gray-800" title={L('A day counts when it has more than 10 bills')}>{L('Active days (10+ bills) · last 30 days')}</span>
-                    {renderCount(stats.last30)}
+            <div className="bg-white rounded-xl border border-gray-200 px-4 py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                    <p className="text-gray-700 min-w-0">
+                        <span className="font-semibold">{L('Active days')}</span>{' '}
+                        <span className="font-bold text-orange-600">{fmt(stats?.s7)}</span>
+                        <span className="text-gray-500"> ({L('7 days')})</span>
+                        <span className="text-gray-300 mx-2">·</span>
+                        <span className="font-bold text-orange-600">{fmt(stats?.s30)}</span>
+                        <span className="text-gray-500"> ({L('30 days')})</span>
+                        {stats?.custom && (
+                            <>
+                                <span className="text-gray-300 mx-2">·</span>
+                                <span className="font-bold text-orange-600">{fmt(stats.custom)}</span>
+                                <span className="text-gray-500"> ({L('custom range')})</span>
+                            </>
+                        )}
+                    </p>
+                    <button
+                        onClick={() => setOpen((o) => !o)}
+                        aria-expanded={open}
+                        className="shrink-0 text-xs font-semibold text-orange-600 hover:text-orange-700"
+                    >
+                        {open ? L('less') : L('more')}
+                    </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-semibold text-gray-800" title={L('A day counts when it has more than 10 bills')}>{L('Active days (10+ bills) · custom')}</span>
-                    <input
-                        type="date"
-                        value={from}
-                        max={to || undefined}
-                        onChange={(e) => setFrom(e.target.value)}
-                        aria-label={L('From')}
-                        className="px-2 py-1 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                    <span className="text-gray-400">{L('to')}</span>
-                    <input
-                        type="date"
-                        value={to}
-                        min={from || undefined}
-                        max={todayISTKey()}
-                        onChange={(e) => setTo(e.target.value)}
-                        aria-label={L('To')}
-                        className="px-2 py-1 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                    {from && to ? renderCount(stats.custom) : <span className="text-xs text-gray-500">{L('Pick a start and an end date.')}</span>}
-                </div>
-
-                {failed && <span className="text-xs text-red-600">{L('Could not load active days.')}</span>}
+                {open && detail && (
+                    <ul className="mt-2 pt-2 border-t border-gray-100 space-y-1 text-xs text-gray-600">
+                        <li>{L('Only days with 10 or more bills are counted as active days.')}</li>
+                        <li>{L('{m} days had fewer than 10 bills.', { m: detail.total - detail.active })}</li>
+                    </ul>
+                )}
             </div>
         </div>
     );

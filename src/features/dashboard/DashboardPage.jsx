@@ -277,8 +277,15 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {/* days the shop was open (had at least one bill), below the tabs; own custom range */}
-      <ActiveDaysStrip branch={selectedBranch} refreshKey={lastRefresh} />
+      {/* active days (10+ bills), below the tabs; uses the dashboard's date filter for the custom count */}
+      <ActiveDaysStrip
+        branch={selectedBranch}
+        refreshKey={lastRefresh}
+        dateRange={dateRange}
+        range={range}
+        bills={bills}
+        loading={loading}
+      />
 
       {selectedBranch === 'all' && !loading && bills.length > 0 && (
         <div className="max-w-7xl mx-auto px-4 mt-6">
