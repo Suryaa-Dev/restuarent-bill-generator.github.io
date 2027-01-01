@@ -277,10 +277,8 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {/* active days (10+ bills), below the tabs; uses the dashboard's date filter for the custom count */}
+      {/* active days (10+ bills) for the current date filter, below the tabs */}
       <ActiveDaysStrip
-        branch={selectedBranch}
-        refreshKey={lastRefresh}
         dateRange={dateRange}
         range={range}
         bills={bills}
